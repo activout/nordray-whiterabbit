@@ -1,19 +1,23 @@
 ---
 name: rabbit
-description: Run bunny.net's BunnyCLI through a Nordray White Rabbit server with the `rabbit` CLI instead of holding the bunny.net API key, and manage CI workload bindings (`rabbit admin bindings`). Use when the user works with bunny.net through White Rabbit or rabbit, signs in to a White Rabbit environment, asks which capabilities a command needs, sets up a GitHub Actions or Forgejo Actions job to use rabbit, moves an existing workflow off its bunny.net API key, deploys a White Rabbit server on bunny.net, or adds, lists or removes a binding.
+description: Give CI/CD jobs (GitHub Actions, Forgejo Actions) access to bunny.net through a Nordray White Rabbit server instead of the bunny.net API key, manage their workload bindings (`rabbit admin bindings`), and try a workflow's BunnyCLI commands locally with exactly its capabilities. Use when the user works with bunny.net through White Rabbit or rabbit, signs in to a White Rabbit environment, asks which capabilities a command needs, sets up a GitHub Actions or Forgejo Actions job to use rabbit, moves an existing workflow off its bunny.net API key, deploys a White Rabbit server on bunny.net, or adds, lists or removes a binding.
 ---
 
 # rabbit
 
-`rabbit -- <bunny arguments>` runs the official BunnyCLI (`bunny`) through a White Rabbit server. Neither the agent
-nor a CI job ever holds the real bunny.net API key. White Rabbit allows only the operations in its registry, and only
-with the capabilities of the credential (`--capabilities`) or CI binding. Details: `cli/README.md` in github.com/activout/nordray-whiterabbit.
+**Use rabbit in CI/CD, and `bunny` in the development environment.** A CI job never holds the bunny.net API key:
+`rabbit -- <bunny arguments>` runs the official BunnyCLI (`bunny`) through a White Rabbit server, which allows only the
+operations in its registry, with the capabilities of the job's binding. Locally, the developer uses `bunny` with their
+own key (`bunny login`); rabbit is for setting up bindings and for trying a workflow's commands with the capabilities
+it will get (`--capabilities`) before pushing. Details: `cli/README.md` in github.com/activout/nordray-whiterabbit.
 This file comes with rabbit: `rabbit skill install` updates it to match the installed version.
 
 ## Rules for the agent
 
-- **Use `rabbit -- …`, not `bunny …`**, whenever the user works through White Rabbit. Never ask for, read or pass
-  the bunny.net API key, and never use `--api-key` (rabbit refuses it).
+- **In a workflow, use `rabbit -- …`, never `bunny …` with a key.** Never add `BUNNYNET_API_KEY` to CI.
+- **Locally, everyday work is `bunny`** with the user's own profile (DNS, domains, Shield, logs, anything not in the
+  registry). Use `rabbit` locally to manage bindings, read the audit, and try a workflow's commands with its
+  capabilities. Never ask for, read or pass the bunny.net API key, and never use `--api-key` with rabbit (it refuses it).
 - **Sign-in is the user's.** `rabbit auth login` opens a browser for an emailed one-time code. Suggest the exact
   command with the `!` prefix so the user runs it. The session may use every capability, so run BunnyCLI with
   `--capabilities` (or `RABBIT_CAPABILITIES`) set to the fewest the task needs.
@@ -33,7 +37,7 @@ rabbit env use test
 ! rabbit auth login                                    # the user runs this: browser + emailed code, session for 8 h
 ! rabbit admin key set                                 # the user runs this once: stores their bunny.net API key
 rabbit auth whoami                                     # who, which server, whether a key is stored, until when
-rabbit --capabilities mc.read -- apps list             # everything after -- goes to BunnyCLI unchanged
+rabbit --capabilities mc.read -- apps list             # try a CI command with its capabilities; after -- goes to bunny
 rabbit auth logout
 ```
 
@@ -44,25 +48,23 @@ There are no refresh tokens: sign in again when the session expires.
 | Capability | Allows | Typical commands |
 |---|---|---|
 | (sign-in only) | List regions | `rabbit -- api GET /region` |
-| `account.read` | Account ID, owner, billing and address | `bunny whoami`, `bunny apps deploy` (account ID = registry namespace) |
+| `account.read` | Account ID (a CI job sees only `Id` and `AccountId`) | `bunny whoami`, `bunny apps deploy` (account ID = registry namespace) |
 | `statistics.read` | Account traffic and billing statistics | `api GET /statistics` |
-| `pullzone.read` / `pullzone.write` | Read / create, change, delete pull zones | `api GET /pullzone` |
-| `dns.read` / `dns.write` | Read / create, change, delete DNS zones | `api GET /dnszone` |
 | `mc.read` | Read apps, containers, regions, registries. Environment values are **redacted** | `apps list`, `apps show` |
 | `mc.deploy` | Change a container's image, deploy, restart | the deploy step of a pipeline |
 | `mc.env` | Replace environment variables (current values are never shown) | `apps env set/remove` |
 | `mc.manage` | Create, replace (`PUT /mc/apps/{id}`) and delete apps | preview deployments, a deploy that sends the whole app |
 | `db.read` | Read databases, limits, regions, status | `db list`, `db show` |
-| `db.manage` | Create and delete databases | |
 | `db.token` | Create database tokens | `db tokens create`, `db shell` |
 | `sites.read` | Read your Bunny Sites, their zones, deploys and files | `sites show`, `sites list`, `sites deployments list` |
 | `sites.deploy` | Upload and delete site files, publish a deploy, purge | `sites deploy`, `sites deployments prune/publish` |
-| `sites.manage` | Create and delete sites | `sites create`, `sites delete` (per-PR previews) |
+| `sites.manage` | Create and delete sites (`sites create` also needs `sites.read` and `sites.deploy`) | `sites create`, `sites delete` (per-PR previews) |
 
-Every capability applies to the whole account, except:
-- `mc.*` on a binding with `--app NAME` reach only those apps (without `--app`, every app: `mc.deploy` can change any
-  app), or one preview app per PR with `--app-prefix`. With an app, `mc.manage` may also delete that app's CDN pull
-  zone, while the app exists.
+Every capability can be used in a binding. Scopes:
+- `mc.deploy`, `mc.env` and `mc.manage` need `--app NAME` (those apps only) or `--app-prefix` (one preview app per
+  PR). `mc.read` alone may read every app. With an app, `mc.manage` may also delete that app's CDN pull zone, while
+  the app exists.
+- `db.read` and `db.token` reach every database (scoping by name is planned).
 - `sites.*` reach only the sites a binding names with `--site`, or one preview site per PR with `--site-prefix`. A human
 session reaches every site. A site's zones are `sites-<site>-<suffix>`; a site imported with `--from-zone` keeps
 other names and is out of reach: recreate it with `bunny sites create` (deploy, then move its domain), or leave its
@@ -70,9 +72,9 @@ workflow on the key.
 
 Not possible through rabbit:
 - `storage files` on a zone that is not a Bunny Site's (it needs the zone password);
-- `sites domains` and DNS for a site (they need `pullzone.write` and `dns.write` on the whole account);
+- DNS, pull zones outside Bunny Sites, `sites domains`, Shield, creating or deleting databases: use your own `bunny`;
 - reading environment values (shown as `[redacted by White Rabbit]`);
-- log forwarding;
+- logs and log forwarding;
 - any operation missing from the registry.
 
 ## When something fails
@@ -193,8 +195,7 @@ rabbit admin bindings rm 3
 Good bindings:
 - one per repository and workflow, with a ref unless the workflow must run from several refs;
 - only the capabilities that workflow uses, typically `mc.read` + `mc.deploy` with `--app` for a container deploy;
-- never `dns.*`, `pullzone.*` or `db.manage` (the server refuses them in bindings), and `mc.deploy`, `mc.env` and
-  `mc.manage` only with `--app` or `--app-prefix`;
+- `mc.deploy`, `mc.env` and `mc.manage` only with `--app` or `--app-prefix` (the server refuses them without);
 - `mc.manage` and `db.token` only when the workflow really creates or deletes things or issues tokens;
 - removed when the workflow is retired.
 

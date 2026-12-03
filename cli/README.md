@@ -1,14 +1,15 @@
 # rabbit
 
 `rabbit` runs bunny.net's official [BunnyCLI](https://github.com/BunnyWay/cli) (`bunny`) through a
-[Nordray White Rabbit](../README.md) server, so neither developers nor CI jobs ever hold the real bunny.net API key.
+[Nordray White Rabbit](../README.md) server, so CI jobs never hold the real bunny.net API key. Locally, use `bunny`
+with your own key; use rabbit to manage bindings and to try a workflow's commands with its capabilities.
 
 ```sh
 rabbit env add prod https://whiterabbit.example.com
 rabbit auth login            # browser sign-in (OIDC + PKCE), session kept in the OS credential store
 rabbit auth whoami
 rabbit -- whoami             # everything after -- goes to BunnyCLI, unchanged
-rabbit -- api GET /pullzone
+rabbit --capabilities sites.read -- sites list
 rabbit -- --help             # BunnyCLI's help, not rabbit's
 ```
 

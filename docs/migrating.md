@@ -65,8 +65,8 @@ if rabbit -- sites show "$SITE" > /dev/null 2>&1; then rabbit -- sites delete "$
 
 Production is the same `sites deploy` with `--site example-site`.
 
-- Custom domains (`bunny sites domains`) and DNS stay manual: they need `pullzone.write` and `dns.write` on the whole
-  account.
+- Custom domains (`bunny sites domains`) and DNS stay manual, with your own `bunny` CLI: they reach the whole account,
+  so White Rabbit does not offer them.
 - Sites imported with `bunny sites create --from-zone` keep their old zone names, so the `sites.*` capabilities cannot
   reach them. Recreate such a site with `bunny sites create`, deploy it and move its domain, or keep its workflow on
   the key.

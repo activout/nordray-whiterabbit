@@ -40,16 +40,6 @@ public static class BindingRules
         "mc.read", "mc.deploy", "mc.env", "mc.manage",
     };
 
-    /// <summary>
-    /// Capabilities a CI binding may not hold: they reach the whole account's DNS and pull zones (domains, origins,
-    /// redirects), or delete any database. People and agents keep them through their own sessions. db.manage comes
-    /// back once databases can be scoped like apps.
-    /// </summary>
-    public static readonly IReadOnlySet<string> NotForBindings = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "dns.read", "dns.write", "pullzone.read", "pullzone.write", "db.manage",
-    };
-
     /// <summary>The mc.* capabilities that change apps: a binding must name its apps (app) or use an app prefix.</summary>
     public static readonly IReadOnlySet<string> AppChangingCapabilities = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -170,8 +160,6 @@ public static class BindingRules
 
         var capabilities = NameList.Parse(b.Capabilities);
         foreach (var c in capabilities.Where(c => !knownCapabilities.Contains(c))) errors.Add($"unknown capability '{c}'");
-        foreach (var c in capabilities.Where(NotForBindings.Contains))
-            errors.Add($"capability '{c}' reaches the whole account and is not available to CI bindings");
 
         var sites = NameList.Parse(b.Sites);
         foreach (var site in sites.Where(s => !SiteScope.IsSiteName(s)))

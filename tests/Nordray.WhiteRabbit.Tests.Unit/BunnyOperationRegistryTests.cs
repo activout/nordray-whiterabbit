@@ -61,8 +61,8 @@ public class BunnyOperationRegistryTests
 
     [Theory]
     [InlineData("GET",    "/proxy/api.bunny.net/region",      true,  null)]
-    [InlineData("GET",    "/proxy/api.bunny.net/pullzone",     false, "pullzone.read")]
-    [InlineData("POST",   "/proxy/api.bunny.net/pullzone",     false, "pullzone.write")]
+    [InlineData("GET",    "/proxy/api.bunny.net/pullzone",     false, "sites.read")]
+    [InlineData("POST",   "/proxy/api.bunny.net/pullzone",     false, "sites.manage")]
     public void FindByRequest_OperationHasCorrectAuthModel(
         string method, string path, bool expectedAuthOnly, string? expectedCapability)
     {

@@ -9,7 +9,8 @@ and anyone who can edit one, controls your whole account. White Rabbit keeps the
 Forgejo Actions jobs sign in with their own OIDC token and get a five-minute credential that can do only what you
 allowed that workflow, for example `mc.read` + `mc.deploy` and nothing else.
 
-The same works at your terminal, so an AI agent can run BunnyCLI without ever seeing the key.
+White Rabbit is for CI/CD. In your development environment, use BunnyCLI with your own key (`bunny login`); there
+rabbit sets up bindings and lets you try a workflow's commands with exactly its capabilities before you push.
 
 No bunny.net account yet? Sign up at [bunny.net](https://bunny.net?ref=ch5ir79hyc) (affiliate link: Activout gets a commission, you pay the same price).
 
@@ -38,12 +39,12 @@ rabbit auth login                                      # browser + emailed one-t
 rabbit admin key set                                   # hidden prompt; never shown again
 ```
 
-**4. Run BunnyCLI through rabbit.** Everything after `--` goes to `bunny` unchanged:
+**4. Try a workflow's commands through rabbit.** Everything after `--` goes to `bunny` unchanged, limited to the
+capabilities you name, as a CI job would be:
 
 ```sh
-rabbit -- whoami
-rabbit -- api GET /pullzone
-rabbit --capabilities dns.read -- api GET /dnszone   # limit what one command, or agent, may do
+rabbit --capabilities mc.read -- apps list
+rabbit --capabilities sites.read -- sites list
 ```
 
 **5. Let a CI workflow in.** A binding allows one workflow of one repository a set of capabilities:
@@ -62,39 +63,38 @@ All commands and options: [`cli/README.md`](cli/README.md).
 
 ## Capabilities
 
-Only these operations are allowed; everything else is refused.
+Only what a CI job needs is allowed; everything else is refused. Every capability can be used in a binding.
+Account-wide settings (DNS, other pull zones, Shield, logs) stay with your own `bunny` CLI.
 
 | Area | Operations | Capabilities |
 |---|---|---|
 | Regions | List regions | (sign-in only) |
 | Account | Account details (`bunny whoami`) | `account.read` |
 | Statistics | Account statistics | `statistics.read` |
-| Pull Zones | List, get, create, update, delete, purge, edge rules, force HTTPS | `pullzone.read`, `pullzone.write` |
 | Bunny Sites | Read your sites: their zones, state and files | `sites.read` |
-| Bunny Sites | Deploy: upload and delete files, publish, purge | `sites.deploy` |
-| Bunny Sites | Create and delete sites, e.g. per-PR previews | `sites.manage` |
-| DNS Zones | List, get, create, update, delete | `dns.read`, `dns.write` |
+| Bunny Sites | Deploy: upload and delete files, publish (edge rules, cache settings), purge | `sites.deploy` |
+| Bunny Sites | Create and delete sites with their zones, e.g. per-PR previews | `sites.manage` |
 | Magic Containers | List and get apps, containers, regions, registries | `mc.read` |
 | Magic Containers | Change a container's image, deploy, restart | `mc.deploy` |
 | Magic Containers | Set a container's environment variables | `mc.env` |
 | Magic Containers | Create, replace and delete apps (e.g. preview deployments) | `mc.manage` |
 | Bunny Database | List, get and inspect databases | `db.read` |
-| Bunny Database | Create and delete databases | `db.manage` |
 | Bunny Database | Create a database access token | `db.token` |
 
 - **Secrets stay hidden.** Environment variable values, registry passwords, pull zone keys and storage zone passwords
   come back as `[redacted by White Rabbit]`. `mc.env` can still add, change and remove variables without reading them.
 - **`mc.deploy` changes only the image**, nothing else on the container.
-- **CI bindings stay narrow.** A binding cannot hold `dns.read`, `dns.write`, `pullzone.read`, `pullzone.write` or
-  `db.manage`: they reach every domain, pull zone or database on the account. `mc.deploy`, `mc.env` and `mc.manage`
-  need the apps they reach (`--app`, or `--app-prefix` for pull requests). `account.read` shows a CI job only the
-  account's `Id` and `AccountId`, not the owner's contact or billing details. People keep all of these in their own
-  sessions.
-- **Magic Containers apps can be scoped by name.** A binding with `--app NAME` reaches only those apps; without
-  `--app`, `mc.manage` can delete any app on the account. `db.manage` can delete any database.
+- **Pull zones only as part of a site.** The pull zone operations a site deploy needs work only on the site's own
+  zones (`sites-<site>-…`), and only the fields a deploy sets; an app's own CDN zone may be deleted with `mc.manage`.
+- **Magic Containers apps are scoped by name.** `mc.deploy`, `mc.env` and `mc.manage` in a binding need `--app NAME`,
+  or `--app-prefix` for pull requests; `mc.read` alone may read every app.
+- **`account.read` shows a CI job only the account's `Id` and `AccountId`**, not the owner's contact or billing
+  details.
+- **`db.token` can issue a token for any database.** Scoping databases by name, and creating and deleting them for
+  pull requests, is planned.
 - **`sites.*` reach only the sites a binding names** (`--site`), or one preview site per pull request
   (`--site-prefix`). Site files are uploaded without the CI job ever holding the storage zone password.
-- **Not supported:** Edge Storage files outside Bunny Sites, custom domains for sites, Shield (WAF, rate limits, access lists: account security, not for CI), Stream, log forwarding and registry changes.
+- **Not supported:** DNS, pull zones outside Bunny Sites, custom domains for sites, Shield, Edge Storage files outside Bunny Sites, Stream, logs and log forwarding, and registry changes. Use your own `bunny` CLI for them.
 
 ## Preview sites for pull requests
 

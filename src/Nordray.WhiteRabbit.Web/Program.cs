@@ -182,7 +182,6 @@ var bunnyRoutes = bunnyRegistry.GetAll().Select(op => new RouteConfig
         [ProxyRequestBodyPolicy.RestoreMetadataKey] = op.RestoreRedactedEnvironmentFrom ?? "",
         [ProxyRequestBodyPolicy.RestoreAppMetadataKey] = op.RestoreRedactedAppEnvironmentFrom ?? "",
         [ProxyRequestBodyPolicy.AllowedFieldsMetadataKey] = string.Join(';', op.AllowedBodyFields ?? []),
-        ["SiteCapability"] = op.SiteCapability ?? "",
         ["SiteResource"] = op.SiteResource.ToString(),
         ["SiteAllowedBodyFields"] = string.Join(';', op.SiteAllowedBodyFields ?? []),
         ["AppResource"] = op.AppResource.ToString(),

@@ -91,7 +91,7 @@ public sealed class ScopePolicy(IForwarderHttpClientFactory clients, IMemoryCach
         var resource = Enum.Parse<SiteResource>(metadata["SiteResource"]);
         var ownerKey = ctx.Items[BunnyProxyGate.OwnerKeyItem] as string;
 
-        if (access.ViaSiteCapability && metadata.GetValueOrDefault("SiteAllowedBodyFields") is { Length: > 0 } fieldList
+        if (metadata.GetValueOrDefault("SiteAllowedBodyFields") is { Length: > 0 } fieldList
             && !await CheckBodyFieldsAsync(ctx, fieldList.Split(';', StringSplitOptions.RemoveEmptyEntries)))
             return;
 

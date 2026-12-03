@@ -71,8 +71,8 @@ public sealed class BunnyOperationRegistry
             ConsentDescription: "Read account-level traffic and billing statistics."),
 
         // --- Core Platform: Pull Zones ---
-        // The sites.* capabilities grant these too, but only on the caller's own sites (zones named
-        // sites-<site>-<suffix>): lists are filtered, and a zone outside the scope is not found. Secrets in a pull zone
+        // Only through the sites.* capabilities, on the caller's own sites (zones named sites-<site>-<suffix>):
+        // lists are filtered, and a zone outside the scope is not found. Other zones are for the owner's own bunny CLI. Secrets in a pull zone
         // (token authentication key, origin signing keys, log forwarding token, custom certificates' private keys)
         // are covered by no capability and always redacted.
         new BunnyOperation(
@@ -82,13 +82,12 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.read",
+            RequiredCapability: "sites.read",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "List pull zones",
             ConsentDescription: "Read the list of pull zones on the account.",
             // The API answers with a plain array or, for some queries, an { Items, HasMoreItems } envelope.
             RedactJsonFields: [.. PullZoneSecrets, .. PullZoneSecrets.Select(f => "Items[]." + f)],
-            SiteCapability: "sites.read",
             SiteResource: SiteResource.PullZoneList),
 
         new BunnyOperation(
@@ -98,12 +97,11 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{id}",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.read",
+            RequiredCapability: "sites.read",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Read pull zone",
             ConsentDescription: "Read configuration details for a specific pull zone.",
             RedactJsonFields: PullZoneSecrets,
-            SiteCapability: "sites.read",
             SiteResource: SiteResource.PullZone),
 
         new BunnyOperation(
@@ -113,12 +111,11 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.manage",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Create pull zone",
             ConsentDescription: "Create a new pull zone on the account.",
             RedactJsonFields: PullZoneSecrets,
-            SiteCapability: "sites.manage",
             SiteResource: SiteResource.PullZoneCreate,
             // What `bunny sites create` sends: a storage-origin pull zone for the site's own storage zone.
             SiteAllowedBodyFields: ["Name", "StorageZoneId", "OriginType", "EnableGeoZoneUS", "EnableGeoZoneEU",
@@ -131,12 +128,11 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{id}",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.deploy",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Update pull zone",
             ConsentDescription: "Update configuration for an existing pull zone.",
             RedactJsonFields: PullZoneSecrets,
-            SiteCapability: "sites.deploy",
             SiteResource: SiteResource.PullZone,
             // The site's cache settings, and detaching an edge script: MiddlewareScriptId only as 0, the value BunnyCLI
             // sends, so a site deploy can never attach a script (which could rewrite or redirect the site's traffic).
@@ -149,11 +145,10 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{id}",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.manage",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Delete pull zone",
             ConsentDescription: "Delete a pull zone from the account.",
-            SiteCapability: "sites.manage",
             SiteResource: SiteResource.PullZone,
             AppResource: AppResource.AppPullZone,
             // An app's own CDN pull zone outlives the app; mc.manage may delete it while the app is still there.
@@ -166,11 +161,10 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{id}/purgeCache",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.deploy",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Purge pull zone cache",
             ConsentDescription: "Purge the whole cache of a pull zone.",
-            SiteCapability: "sites.deploy",
             SiteResource: SiteResource.PullZone),
 
         new BunnyOperation(
@@ -180,11 +174,10 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{pullZoneId}/edgerules/addOrUpdate",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.deploy",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Add or update edge rule",
             ConsentDescription: "Add or change an edge rule of a pull zone. A site publishes a deploy by retargeting one.",
-            SiteCapability: "sites.deploy",
             SiteResource: SiteResource.PullZone),
 
         new BunnyOperation(
@@ -194,11 +187,10 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{pullZoneId}/edgerules/{edgeRuleId}",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.deploy",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Delete edge rule",
             ConsentDescription: "Delete an edge rule of a pull zone.",
-            SiteCapability: "sites.deploy",
             SiteResource: SiteResource.PullZone),
 
         new BunnyOperation(
@@ -208,11 +200,10 @@ public sealed class BunnyOperationRegistry
             DestinationBaseUrl: BunnyApiBase,
             DestinationPathTemplate: "/pullzone/{id}/setForceSSL",
             CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "pullzone.write",
+            RequiredCapability: "sites.manage",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Force HTTPS on a hostname",
             ConsentDescription: "Turn HTTP-to-HTTPS redirection on or off for a hostname of a pull zone.",
-            SiteCapability: "sites.manage",
             SiteResource: SiteResource.PullZone,
             SiteAllowedBodyFields: ["Hostname", "ForceSSL"]),
 
@@ -333,68 +324,6 @@ public sealed class BunnyOperationRegistry
             ConsentTitle: "Delete site files",
             ConsentDescription: "Delete files of a Bunny Site, e.g. old deploys.",
             SiteResource: SiteResource.StorageFile),
-
-        // --- Core Platform: DNS ---
-        new BunnyOperation(
-            OperationId: "core.dns.zone.list",
-            IncomingMethod: "GET",
-            IncomingPathTemplate: "/proxy/api.bunny.net/dnszone",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/dnszone",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "dns.read",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "List DNS zones",
-            ConsentDescription: "Read the list of DNS zones on the account."),
-
-        new BunnyOperation(
-            OperationId: "core.dns.zone.get",
-            IncomingMethod: "GET",
-            IncomingPathTemplate: "/proxy/api.bunny.net/dnszone/{id}",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/dnszone/{id}",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "dns.read",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Read DNS zone",
-            ConsentDescription: "Read configuration for a specific DNS zone."),
-
-        new BunnyOperation(
-            OperationId: "core.dns.zone.add",
-            IncomingMethod: "POST",
-            IncomingPathTemplate: "/proxy/api.bunny.net/dnszone",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/dnszone",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "dns.write",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Create DNS zone",
-            ConsentDescription: "Create a new DNS zone on the account."),
-
-        new BunnyOperation(
-            OperationId: "core.dns.zone.update",
-            IncomingMethod: "POST",
-            IncomingPathTemplate: "/proxy/api.bunny.net/dnszone/{id}",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/dnszone/{id}",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "dns.write",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Update DNS zone",
-            ConsentDescription: "Update configuration for an existing DNS zone."),
-
-        new BunnyOperation(
-            OperationId: "core.dns.zone.delete",
-            IncomingMethod: "DELETE",
-            IncomingPathTemplate: "/proxy/api.bunny.net/dnszone/{id}",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/dnszone/{id}",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "dns.write",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Delete DNS zone",
-            ConsentDescription: "Delete a DNS zone from the account."),
-
 
         // --- Magic Containers and Bunny Database (Phase 6) ---
         // Reviewed against BunnyCLI 0.22.0's OpenAPI specs. Left out on purpose: log forwarding (its responses carry
@@ -654,30 +583,6 @@ public sealed class BunnyOperationRegistry
             ConsentDescription: "Read a Bunny Database database's details."),
 
         new BunnyOperation(
-            OperationId: "db.database.create",
-            IncomingMethod: "POST",
-            IncomingPathTemplate: "/proxy/api.bunny.net/database/v2/databases",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/database/v2/databases",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "db.manage",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Create database",
-            ConsentDescription: "Create a Bunny Database database."),
-
-        new BunnyOperation(
-            OperationId: "db.database.delete",
-            IncomingMethod: "DELETE",
-            IncomingPathTemplate: "/proxy/api.bunny.net/database/v2/databases/{dbId}",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/database/v2/databases/{dbId}",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "db.manage",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Delete database",
-            ConsentDescription: "Delete a Bunny Database and its data, e.g. to clean up a preview deployment."),
-
-        new BunnyOperation(
             OperationId: "db.token.generate",
             IncomingMethod: "PUT",
             IncomingPathTemplate: "/proxy/api.bunny.net/database/v2/databases/{dbId}/auth/generate",
@@ -696,8 +601,6 @@ public sealed class BunnyOperationRegistry
             "Read the account's ID, the owner's name and email, roles, balance, billing details and address. " +
             "`bunny whoami` and `bunny apps deploy` need it. A CI job sees only the account's Id and AccountId."),
         new("statistics.read", "Read statistics", "Read account-level traffic and billing statistics."),
-        new("pullzone.read", "Read pull zones", "List the pull zones on the account and read their configuration."),
-        new("pullzone.write", "Manage pull zones", "Create, change and delete any pull zone on the account."),
         new("sites.read", "Read your Bunny Sites",
             "Read the binding's Bunny Sites: their storage zones, pull zones, deploys and files. A human session sees " +
             "every site. Zone passwords and pull zone secrets are never shown."),
@@ -706,8 +609,6 @@ public sealed class BunnyOperationRegistry
             "page) and purge the cache. This changes what the site serves."),
         new("sites.manage", "Create and delete your Bunny Sites",
             "Create and delete the binding's Bunny Sites, with their storage zone, pull zone and files, e.g. per-PR previews."),
-        new("dns.read", "Read DNS zones", "List the DNS zones on the account and read their configuration and records."),
-        new("dns.write", "Manage DNS zones", "Create, change and delete any DNS zone on the account."),
         new("mc.read", "Read container apps",
             "List every Magic Containers app on the account and read its configuration, containers, status, regions " +
             "and the account's container registries. Environment variable values and registry password fragments are redacted."),
@@ -723,8 +624,6 @@ public sealed class BunnyOperationRegistry
             "e.g. preview deployments. Current environment values are never shown."),
         new("db.read", "Read databases",
             "List every Bunny Database database on the account and read its details, the account's limits and the available regions."),
-        new("db.manage", "Create and delete databases",
-            "Create Bunny Database databases, and delete any database on the account with all its data."),
         new("db.token", "Create database tokens",
             "Create full-access tokens for any Bunny Database database on the account. A token gives direct access to that database's data."),
     ];
