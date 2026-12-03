@@ -74,7 +74,6 @@ Only these operations are allowed; everything else is refused.
 | Bunny Sites | Deploy: upload and delete files, publish, purge | `sites.deploy` |
 | Bunny Sites | Create and delete sites, e.g. per-PR previews | `sites.manage` |
 | DNS Zones | List, get, create, update, delete | `dns.read`, `dns.write` |
-| Shield | List, get, update zones | `shield.read`, `shield.write` |
 | Magic Containers | List and get apps, containers, regions, registries | `mc.read` |
 | Magic Containers | Change a container's image, deploy, restart | `mc.deploy` |
 | Magic Containers | Set a container's environment variables | `mc.env` |
@@ -90,7 +89,7 @@ Only these operations are allowed; everything else is refused.
   `--app`, `mc.manage` can delete any app on the account. `db.manage` can delete any database.
 - **`sites.*` reach only the sites a binding names** (`--site`), or one preview site per pull request
   (`--site-prefix`). Site files are uploaded without the CI job ever holding the storage zone password.
-- **Not supported:** Edge Storage files outside Bunny Sites, custom domains for sites, Stream, log forwarding and registry changes.
+- **Not supported:** Edge Storage files outside Bunny Sites, custom domains for sites, Shield (WAF, rate limits, access lists: account security, not for CI), Stream, log forwarding and registry changes.
 
 ## Preview sites for pull requests
 

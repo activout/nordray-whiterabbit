@@ -63,7 +63,6 @@ public class BunnyOperationRegistryTests
     [InlineData("GET",    "/proxy/api.bunny.net/region",      true,  null)]
     [InlineData("GET",    "/proxy/api.bunny.net/pullzone",     false, "pullzone.read")]
     [InlineData("POST",   "/proxy/api.bunny.net/pullzone",     false, "pullzone.write")]
-    [InlineData("GET",    "/proxy/api.bunny.net/shield/zones", false, "shield.read")]
     public void FindByRequest_OperationHasCorrectAuthModel(
         string method, string path, bool expectedAuthOnly, string? expectedCapability)
     {
@@ -72,6 +71,15 @@ public class BunnyOperationRegistryTests
         Assert.NotNull(op);
         Assert.Equal(expectedAuthOnly, op.RequiresAuthenticationOnly);
         Assert.Equal(expectedCapability, op.RequiredCapability);
+    }
+
+    [Theory]
+    [InlineData("GET", "/proxy/api.bunny.net/shield/shield-zones")]
+    [InlineData("PATCH", "/proxy/api.bunny.net/shield/shield-zone")]
+    public void Shield_IsNotInTheRegistry(string method, string path)
+    {
+        // Shield (WAF, rate limits, access lists) protects the account; a CI job never needs to change it.
+        Assert.Null(_registry.FindByRequest(method, path));
     }
 
     [Fact]

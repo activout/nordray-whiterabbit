@@ -48,7 +48,6 @@ There are no refresh tokens: sign in again when the session expires.
 | `statistics.read` | Account traffic and billing statistics | `api GET /statistics` |
 | `pullzone.read` / `pullzone.write` | Read / create, change, delete pull zones | `api GET /pullzone` |
 | `dns.read` / `dns.write` | Read / create, change, delete DNS zones | `api GET /dnszone` |
-| `shield.read` / `shield.write` | Read / change Shield zones | |
 | `mc.read` | Read apps, containers, regions, registries. Environment values are **redacted** | `apps list`, `apps show` |
 | `mc.deploy` | Change a container's image, deploy, restart | the deploy step of a pipeline |
 | `mc.env` | Replace environment variables (current values are never shown) | `apps env set/remove` |

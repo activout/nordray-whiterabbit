@@ -80,7 +80,7 @@ CI job (OIDC token)        rabbit CLI (browser + emailed code)
 ## Bunny integration rules
 
 - **Base URL:** `https://api.bunny.net`, plus Edge Storage (`<region>.storage.bunnycdn.com`) for the files of a Bunny Site's own storage zone only (`sites.file.*`, `CredentialKind = StorageZonePassword`). Do not add `video.bunnycdn.com` or general storage access.
-- **API families:** Core Platform (pull zones, DNS, statistics, regions), Shield, Bunny Sites (site storage zones and their files, with the pull zone operations a deploy needs), and the reviewed subset of Magic Containers (`/mc/…`) and Bunny Database (`/database/…`). Fields that hold secrets the capability does not cover (e.g. environment variable values) are listed in `RedactJsonFields` and redacted in the response.
+- **API families:** Core Platform (pull zones, DNS, statistics, regions), Bunny Sites (site storage zones and their files, with the pull zone operations a deploy needs), and the reviewed subset of Magic Containers (`/mc/…`) and Bunny Database (`/database/…`). Fields that hold secrets the capability does not cover (e.g. environment variable values) are listed in `RedactJsonFields` and redacted in the response.
 - **Every proxied route must be listed in `BunnyOperationRegistry`.** An operation not in the registry is rejected with 404.
 - **Never auto-proxy based on OpenAPI alone.** OpenAPI specs may be used as a developer productivity aid (generating candidate lists, DTOs), but the registry is the sole runtime authority.
 - Bunny credentials are injected server side. They must never be returned to the client or logged.

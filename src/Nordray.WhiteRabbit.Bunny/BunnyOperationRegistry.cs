@@ -393,42 +393,6 @@ public sealed class BunnyOperationRegistry
             ConsentTitle: "Delete DNS zone",
             ConsentDescription: "Delete a DNS zone from the account."),
 
-        // --- Shield ---
-        new BunnyOperation(
-            OperationId: "shield.zone.list",
-            IncomingMethod: "GET",
-            IncomingPathTemplate: "/proxy/api.bunny.net/shield/zones",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/shield/zones",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "shield.read",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "List Shield zones",
-            ConsentDescription: "Read the list of Shield zones on the account."),
-
-        new BunnyOperation(
-            OperationId: "shield.zone.get",
-            IncomingMethod: "GET",
-            IncomingPathTemplate: "/proxy/api.bunny.net/shield/zones/{id}",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/shield/zones/{id}",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "shield.read",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Read Shield zone",
-            ConsentDescription: "Read configuration for a specific Shield zone."),
-
-        new BunnyOperation(
-            OperationId: "shield.zone.update",
-            IncomingMethod: "POST",
-            IncomingPathTemplate: "/proxy/api.bunny.net/shield/zones/{id}",
-            DestinationBaseUrl: BunnyApiBase,
-            DestinationPathTemplate: "/shield/zones/{id}",
-            CredentialKind: BunnyCredentialKind.AccountApiKey,
-            RequiredCapability: "shield.write",
-            RequiresAuthenticationOnly: false,
-            ConsentTitle: "Update Shield zone",
-            ConsentDescription: "Update configuration for an existing Shield zone."),
 
         // --- Magic Containers and Bunny Database (Phase 6) ---
         // Reviewed against BunnyCLI 0.22.0's OpenAPI specs. Left out on purpose: log forwarding (its responses carry
@@ -742,8 +706,6 @@ public sealed class BunnyOperationRegistry
             "Create and delete the binding's Bunny Sites, with their storage zone, pull zone and files, e.g. per-PR previews."),
         new("dns.read", "Read DNS zones", "List the DNS zones on the account and read their configuration and records."),
         new("dns.write", "Manage DNS zones", "Create, change and delete any DNS zone on the account."),
-        new("shield.read", "Read Shield zones", "List the Shield zones on the account and read their configuration."),
-        new("shield.write", "Change Shield zones", "Change the configuration of any Shield zone on the account."),
         new("mc.read", "Read container apps",
             "List every Magic Containers app on the account and read its configuration, containers, status, regions " +
             "and the account's container registries. Environment variable values and registry password fragments are redacted."),
