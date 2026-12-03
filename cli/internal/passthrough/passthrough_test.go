@@ -221,3 +221,26 @@ func TestIsScriptLauncher(t *testing.T) {
 		}
 	}
 }
+
+func TestBlockedByShield(t *testing.T) {
+	resp := func(status int, contentType, errorcode string) *http.Response {
+		h := http.Header{}
+		h.Set("Content-Type", contentType)
+		if errorcode != "" {
+			h.Set("Errorcode", errorcode)
+		}
+		return &http.Response{StatusCode: status, Header: h}
+	}
+	if !blockedByShield(resp(403, "text/html", "112")) {
+		t.Error("a Shield block page was not recognised")
+	}
+	for _, r := range []*http.Response{
+		resp(403, "application/json", ""),    // White Rabbit's own refusal
+		resp(403, "application/json", "112"), // JSON is never a block page
+		resp(404, "text/html", "112"),
+	} {
+		if blockedByShield(r) {
+			t.Errorf("not a Shield block: %d %s", r.StatusCode, r.Header.Get("Content-Type"))
+		}
+	}
+}

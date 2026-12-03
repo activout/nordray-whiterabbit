@@ -124,6 +124,22 @@ White Rabbit is one container (`ghcr.io/activout/nordray-whiterabbit`), made for
 [bunny.net Magic Containers](https://bunny.net/magic-containers/?ref=ch5ir79hyc) (affiliate link) and Bunny Database. See
 [Deploying White Rabbit](docs/deploy.md).
 
+### Bunny Shield in front of the server
+
+If the server's pull zone has Bunny Shield with the WAF on, some of BunnyCLI's request bodies look like attacks to the
+OWASP rules. `bunny sites create` sets HTTPS on the site's hostname with `{"Hostname": …, "ForceSSL": true}`, and
+`hostname` is a Unix and a Windows command. These rules block it:
+
+| Rule | Name |
+|---|---|
+| 932235, 932236 | Remote Command Execution: Unix Command Injection |
+| 932370, 932380 | Remote Command Execution: Windows Command Injection |
+
+Shield then answers 403 with an HTML page before White Rabbit sees the request, so it is missing from
+`rabbit admin audit`. rabbit reports it as `blocked by Bunny Shield` (`blocked_by_shield`). Disable those rules in the
+Shield zone (`wafDisabledRules`), or find a different rule in the zone's event log: the log names the rule and the
+part of the request it matched. White Rabbit still checks every request against its own registry and capabilities.
+
 ## Contributing
 
 Architecture, API, security details and local development: [CONTRIBUTING.md](CONTRIBUTING.md).

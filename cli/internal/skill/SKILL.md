@@ -87,6 +87,7 @@ Not possible through rabbit:
 | CI: 401 `no_matching_binding` | No binding matches the job's repository, ref, workflow or event |
 | CI: 401 `event_not_allowed` | A `pull_request` job without a pull request binding (`--site-prefix`), or from another workflow |
 | 404 on a site, zone or site file | Outside the session's sites: check the binding's `--site` / `--site-prefix` |
+| 403 `blocked_by_shield` (rabbit says "blocked by Bunny Shield") | Bunny Shield's WAF in front of the server refused the request, most likely a false positive; the server's operator disables the rule (README: "Bunny Shield in front of the server"). Not missing capabilities |
 
 `rabbit admin audit --since 1h` (interactive session only) shows what was allowed or denied, with the reason, for the
 user and their CI bindings. A CI exchange denied as `no_matching_binding` has no owner yet, so it is not listed.
