@@ -1,7 +1,7 @@
 # Runs BunnyCLI through White Rabbit from GitHub Actions, with no bunny.net or White Rabbit secret in the repository.
 # Prerequisite: a human ran, once,
 #   rabbit admin bindings add --issuer github --repository <owner>/<repo> --repository-id <numeric id> \
-#     --ref refs/heads/main --workflow .github/workflows/bunny.yml --capability pullzone.read
+#     --ref refs/heads/main --workflow .github/workflows/bunny.yml --capability statistics.read
 name: bunny through White Rabbit
 
 on:
@@ -28,4 +28,4 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/activout/nordray-whiterabbit/$RABBIT_VERSION/scripts/install-rabbit.sh" | sh -s -- "$RABBIT_VERSION"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rabbit auth whoami
-      - run: rabbit -- api GET /pullzone
+      - run: rabbit -- api GET /statistics

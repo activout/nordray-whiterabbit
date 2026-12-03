@@ -88,7 +88,7 @@ Set `RABBIT_SERVER`. The token audience comes from the server (`/api/cli/config`
 
 ```sh
 rabbit admin bindings add --issuer github --repository acme/app --repository-id 123456789 \
-  --ref refs/heads/main --workflow .github/workflows/deploy.yml --capability pullzone.read
+  --ref refs/heads/main --workflow .github/workflows/deploy.yml --app my-app --capability mc.read --capability mc.deploy
 rabbit admin bindings list
 rabbit admin bindings rm 3
 rabbit admin audit --since 7d --binding 3   # what that workflow did, oldest first; --json for everything

@@ -33,6 +33,23 @@ public static class JsonRedaction
         return root.ToJsonString();
     }
 
+    /// <summary>The JSON object with only the listed top-level fields, or null when it is not a JSON object.</summary>
+    public static string? KeepOnly(string json, IReadOnlyList<string> fields)
+    {
+        JsonObject? root;
+        try
+        {
+            root = JsonNode.Parse(json) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        if (root is null) return null;
+        foreach (var name in root.Select(p => p.Key).Where(k => !fields.Contains(k)).ToList()) root.Remove(name);
+        return root.ToJsonString();
+    }
+
     private static List<(string Name, bool Each)> Parse(string path) =>
         path.Split('.').Select(s => s.EndsWith("[]", StringComparison.Ordinal) ? (s[..^2], true) : (s, false)).ToList();
 

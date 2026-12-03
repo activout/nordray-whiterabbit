@@ -51,7 +51,7 @@ rabbit --capabilities dns.read -- api GET /dnszone   # limit what one command, o
 ```sh
 rabbit admin bindings add --issuer github --repository OWNER/REPO --repository-id 123456789 \
   --ref refs/heads/main --workflow .github/workflows/deploy.yml \
-  --capability mc.read --capability mc.deploy --description "Deploy"
+  --app my-app --capability mc.read --capability mc.deploy --description "Deploy"
 ```
 
 It prints the lines the workflow needs. Replace `bunny …` with `rabbit -- …`, check the run with
@@ -85,6 +85,11 @@ Only these operations are allowed; everything else is refused.
 - **Secrets stay hidden.** Environment variable values, registry passwords, pull zone keys and storage zone passwords
   come back as `[redacted by White Rabbit]`. `mc.env` can still add, change and remove variables without reading them.
 - **`mc.deploy` changes only the image**, nothing else on the container.
+- **CI bindings stay narrow.** A binding cannot hold `dns.read`, `dns.write`, `pullzone.read`, `pullzone.write` or
+  `db.manage`: they reach every domain, pull zone or database on the account. `mc.deploy`, `mc.env` and `mc.manage`
+  need the apps they reach (`--app`, or `--app-prefix` for pull requests). `account.read` shows a CI job only the
+  account's `Id` and `AccountId`, not the owner's contact or billing details. People keep all of these in their own
+  sessions.
 - **Magic Containers apps can be scoped by name.** A binding with `--app NAME` reaches only those apps; without
   `--app`, `mc.manage` can delete any app on the account. `db.manage` can delete any database.
 - **`sites.*` reach only the sites a binding names** (`--site`), or one preview site per pull request

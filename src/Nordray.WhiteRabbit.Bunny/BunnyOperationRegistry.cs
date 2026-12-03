@@ -53,7 +53,9 @@ public sealed class BunnyOperationRegistry
             RequiredCapability: "account.read",
             RequiresAuthenticationOnly: false,
             ConsentTitle: "Read account details",
-            ConsentDescription: "Read the account's ID, owner, contact, billing and address details."),
+            ConsentDescription: "Read the account's ID, owner, contact, billing and address details.",
+            // A CI job needs only the IDs; the owner's name, email, address and billing stay with humans.
+            WorkloadVisibleJsonFields: ["Id", "AccountId"]),
 
         // --- Core Platform: Statistics ---
         new BunnyOperation(
@@ -692,7 +694,7 @@ public sealed class BunnyOperationRegistry
     [
         new("account.read", "Read account details",
             "Read the account's ID, the owner's name and email, roles, balance, billing details and address. " +
-            "`bunny whoami` and `bunny apps deploy` need it."),
+            "`bunny whoami` and `bunny apps deploy` need it. A CI job sees only the account's Id and AccountId."),
         new("statistics.read", "Read statistics", "Read account-level traffic and billing statistics."),
         new("pullzone.read", "Read pull zones", "List the pull zones on the account and read their configuration."),
         new("pullzone.write", "Manage pull zones", "Create, change and delete any pull zone on the account."),

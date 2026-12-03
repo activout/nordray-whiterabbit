@@ -160,12 +160,12 @@ rabbit admin bindings list
 rabbit admin bindings add --issuer github --repository OWNER/REPO \
   --repository-id 123456789 --repository-owner-id 987654 \
   --ref refs/heads/main --workflow .github/workflows/deploy.yml \
-  --capability mc.read --capability mc.deploy --description "Deploy to test"
+  --app my-app-test --capability mc.read --capability mc.deploy --description "Deploy to test"
 
 # Forgejo: matched by name (Forgejo tokens carry no repository ID).
 rabbit admin bindings add --issuer codebahn --repository OWNER/REPO \
   --ref refs/heads/main --workflow .forgejo/workflows/deploy.yml \
-  --capability mc.read --capability mc.deploy --description "Deploy to test"
+  --app my-app-test --capability mc.read --capability mc.deploy --description "Deploy to test"
 
 rabbit admin bindings rm 3
 ```
@@ -192,8 +192,10 @@ rabbit admin bindings rm 3
 
 Good bindings:
 - one per repository and workflow, with a ref unless the workflow must run from several refs;
-- only the capabilities that workflow uses, typically `mc.read` + `mc.deploy` for a container deploy;
-- `mc.manage`, `db.manage` and `db.token` only when the workflow really creates or deletes things or issues tokens;
+- only the capabilities that workflow uses, typically `mc.read` + `mc.deploy` with `--app` for a container deploy;
+- never `dns.*`, `pullzone.*` or `db.manage` (the server refuses them in bindings), and `mc.deploy`, `mc.env` and
+  `mc.manage` only with `--app` or `--app-prefix`;
+- `mc.manage` and `db.token` only when the workflow really creates or deletes things or issues tokens;
 - removed when the workflow is retired.
 
 ## Deploying a White Rabbit server on bunny.net

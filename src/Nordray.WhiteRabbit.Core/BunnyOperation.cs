@@ -19,8 +19,16 @@ public sealed record BunnyOperation(
     SiteResource SiteResource = SiteResource.None,
     IReadOnlyList<string>? SiteAllowedBodyFields = null,
     AppResource AppResource = AppResource.None,
-    string? AppCapability = null)
+    string? AppCapability = null,
+    IReadOnlyList<string>? WorkloadVisibleJsonFields = null)
 {
+    /// <summary>
+    /// For CI workloads, the only top-level response fields passed on; everything else is removed. Null means the
+    /// whole (redacted) response. Used where a human may see more than a CI job needs, e.g. the account owner's
+    /// contact and billing details.
+    /// </summary>
+    public IReadOnlyList<string>? WorkloadVisibleJsonFields { get; init; } = WorkloadVisibleJsonFields;
+
     /// <summary>Which Magic Containers app the request is about, for the app scope check.</summary>
     public AppResource AppResource { get; init; } = AppResource;
 

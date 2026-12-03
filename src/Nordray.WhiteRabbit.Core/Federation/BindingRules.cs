@@ -40,6 +40,22 @@ public static class BindingRules
         "mc.read", "mc.deploy", "mc.env", "mc.manage",
     };
 
+    /// <summary>
+    /// Capabilities a CI binding may not hold: they reach the whole account's DNS and pull zones (domains, origins,
+    /// redirects), or delete any database. People and agents keep them through their own sessions. db.manage comes
+    /// back once databases can be scoped like apps.
+    /// </summary>
+    public static readonly IReadOnlySet<string> NotForBindings = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "dns.read", "dns.write", "pullzone.read", "pullzone.write", "db.manage",
+    };
+
+    /// <summary>The mc.* capabilities that change apps: a binding must name its apps (app) or use an app prefix.</summary>
+    public static readonly IReadOnlySet<string> AppChangingCapabilities = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "mc.deploy", "mc.env", "mc.manage",
+    };
+
     /// <summary>A binding for pull_request jobs: it has a site prefix, an app prefix, or both.</summary>
     public static bool IsPullRequestBinding(WorkloadBinding b) => b.SitePrefix is not null || b.AppPrefix is not null;
 
@@ -154,6 +170,8 @@ public static class BindingRules
 
         var capabilities = NameList.Parse(b.Capabilities);
         foreach (var c in capabilities.Where(c => !knownCapabilities.Contains(c))) errors.Add($"unknown capability '{c}'");
+        foreach (var c in capabilities.Where(NotForBindings.Contains))
+            errors.Add($"capability '{c}' reaches the whole account and is not available to CI bindings");
 
         var sites = NameList.Parse(b.Sites);
         foreach (var site in sites.Where(s => !SiteScope.IsSiteName(s)))
@@ -187,6 +205,8 @@ public static class BindingRules
                 errors.Add("sites.* capabilities need the sites they reach (site), or a site_prefix for pull requests");
             if (sites.Count > 0 && !capabilities.Overlaps(SiteCapabilities))
                 errors.Add("site is only used by the sites.* capabilities; add one or leave site out");
+            if (capabilities.Overlaps(AppChangingCapabilities) && apps.Count == 0)
+                errors.Add("mc.deploy, mc.env and mc.manage need the apps they reach (app), or an app_prefix for pull requests");
             if (apps.Count > 0 && !capabilities.Overlaps(AppCapabilities))
                 errors.Add("app is only used by the mc.* capabilities; add one or leave app out");
         }

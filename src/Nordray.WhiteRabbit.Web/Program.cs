@@ -187,6 +187,7 @@ var bunnyRoutes = bunnyRegistry.GetAll().Select(op => new RouteConfig
         ["SiteAllowedBodyFields"] = string.Join(';', op.SiteAllowedBodyFields ?? []),
         ["AppResource"] = op.AppResource.ToString(),
         ["AppCapability"] = op.AppCapability ?? "",
+        ["WorkloadVisible"] = string.Join(';', op.WorkloadVisibleJsonFields ?? []),
     },
 }).ToList();
 
@@ -245,7 +246,10 @@ builder.Services.AddReverseProxy()
             // Lists reached within a site or app scope are filtered in the same pass, so they get the transform too.
             var filtersList = siteResource is nameof(SiteResource.PullZoneList) or nameof(SiteResource.StorageZoneList)
                 || appResource == nameof(AppResource.AppList);
-            if (redact.Length > 0 || filtersList)
+            var workloadVisible = ctx.Route.Metadata?.GetValueOrDefault("WorkloadVisible") is { Length: > 0 } visible
+                ? visible.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                : [];
+            if (redact.Length > 0 || filtersList || workloadVisible.Length > 0)
             {
                 ctx.AddRequestHeaderRemove("Accept-Encoding");
                 ctx.AddResponseTransform(async transform =>
@@ -254,6 +258,9 @@ builder.Services.AddReverseProxy()
                         return;
                     var body = await transform.ProxyResponse.Content.ReadAsStringAsync(transform.HttpContext.RequestAborted);
                     var redacted = JsonRedaction.Redact(body, redact);
+                    // A CI workload sees only the fields it needs.
+                    if (redacted is not null && workloadVisible.Length > 0 && transform.HttpContext.Items[BunnyProxyGate.WorkloadItem] is true)
+                        redacted = JsonRedaction.KeepOnly(redacted, workloadVisible);
                     // A zone list reached through the sites.* capabilities shows only the caller's site zones.
                     if (redacted is not null && siteResource is nameof(SiteResource.PullZoneList) or nameof(SiteResource.StorageZoneList)
                         && transform.HttpContext.Items[BunnyProxyGate.SiteAccessItem] is SiteAccess access)

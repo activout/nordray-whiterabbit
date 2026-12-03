@@ -1,7 +1,7 @@
 # Runs BunnyCLI through White Rabbit from Forgejo Actions (tested with Forgejo 15.0.12, runner 12.10.2).
 # Put it in .forgejo/workflows/. Prerequisite: a human ran, once,
 #   rabbit admin bindings add --issuer <forgejo issuer name> --repository <owner>/<repo> \
-#     --ref refs/heads/main --workflow .forgejo/workflows/bunny.yml --capability pullzone.read
+#     --ref refs/heads/main --workflow .forgejo/workflows/bunny.yml --capability statistics.read
 name: bunny through White Rabbit
 
 on:
@@ -27,4 +27,4 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/activout/nordray-whiterabbit/$RABBIT_VERSION/scripts/install-rabbit.sh" | sh -s -- "$RABBIT_VERSION"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rabbit auth whoami
-      - run: rabbit -- api GET /pullzone
+      - run: rabbit -- api GET /statistics

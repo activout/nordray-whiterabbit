@@ -27,6 +27,8 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
     public const string SiteAccessItem = "bunny.site-access";
     /// <summary>Set when the request must stay within the caller's Magic Containers apps: an <see cref="AppAccess"/>.</summary>
     public const string AppAccessItem = "bunny.app-access";
+    /// <summary>Set when the caller is a CI workload, not a person.</summary>
+    public const string WorkloadItem = "bunny.workload";
     /// <summary>Data Protection purpose for the stored Bunny API keys. Changing it makes every stored key unreadable.</summary>
     public const string KeyPurpose = "BunnyApiKey.v1";
     private readonly IDataProtector _bunnyKeyProtector = dataProtection.CreateProtector(KeyPurpose);
@@ -51,6 +53,7 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
         }
 
         var allowedEvent = caller.Audit with { EventType = "proxy.request", OperationId = operationId };
+        ctx.Items[WorkloadItem] = caller.Audit.PrincipalType is PrincipalTypes.GitHubWorkload or PrincipalTypes.ForgejoWorkload;
 
         // Capability check: every operation not marked authentication-only needs its capability. A site-aware
         // operation is also granted by its sites.* capability, but then only on the caller's own sites.
