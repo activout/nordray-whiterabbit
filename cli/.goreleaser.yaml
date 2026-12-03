@@ -39,5 +39,5 @@ changelog:
 release:
   github:
     owner: activout
-    name: Nordray.WhiteRabbit
+    name: nordray-whiterabbit
   name_template: "rabbit {{ .Version }}"
