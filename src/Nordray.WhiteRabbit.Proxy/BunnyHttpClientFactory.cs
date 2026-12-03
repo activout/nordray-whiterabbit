@@ -53,8 +53,9 @@ public sealed class BunnyHttpClientFactory : IForwarderHttpClientFactory
     internal static bool ValidateAgainstIsrgRoots(
         object? sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
     {
-        if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None) return false;
-        if (certificate is not X509Certificate2 cert) return false;
+        if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None
+            || certificate is not X509Certificate2 cert)
+            return Rejected(sender, certificate, chain, errors, null);
         using var customChain = new X509Chain();
         customChain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         customChain.ChainPolicy.CustomTrustStore.AddRange(IsrgRoots);
@@ -63,6 +64,19 @@ public sealed class BunnyHttpClientFactory : IForwarderHttpClientFactory
         if (chain is not null)
             foreach (var element in chain.ChainElements)
                 customChain.ChainPolicy.ExtraStore.Add(element.Certificate);
-        return customChain.Build(cert);
+        return customChain.Build(cert) || Rejected(sender, certificate, chain, errors, customChain);
+    }
+
+    // A refused certificate only shows up as a 502 (upstream_request) otherwise. Certificates are public, so their
+    // names are safe to log. ponytail: plain stderr, the validator is static; move to ILogger if this grows.
+    private static bool Rejected(object? sender, X509Certificate? certificate, X509Chain? presented, SslPolicyErrors errors, X509Chain? pinned)
+    {
+        static string Describe(X509Chain? c) => c is null ? "-"
+            : string.Join(" > ", c.ChainElements.Select(e => $"{e.Certificate.Subject} (issuer {e.Certificate.Issuer})"))
+              + " status=" + string.Join(",", c.ChainStatus.Select(s => s.Status));
+        Console.Error.WriteLine(
+            $"warn: TLS certificate rejected host={(sender as SslStream)?.TargetHostName ?? "?"} errors={errors} " +
+            $"subject={certificate?.Subject ?? "-"} presented=[{Describe(presented)}] pinned=[{Describe(pinned)}]");
+        return false;
     }
 }
