@@ -22,7 +22,7 @@ public class SecurityRegressionTests
         using var cert = new CertificateRequest("CN=not-bunny.example", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
 
-        Assert.False(BunnyHttpClientFactory.ValidateAgainstIsrgRootX1(null, cert, null, errors));
+        Assert.False(BunnyHttpClientFactory.ValidateAgainstIsrgRoots(null, cert, null, errors));
     }
 
     [Fact]

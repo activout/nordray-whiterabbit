@@ -283,7 +283,7 @@ builder.Services.AddReverseProxy()
     });
 
 // Replace the default YARP HTTP client factory so outbound bunny connections
-// are pinned to ISRG Root X1 (the certificate chain used by api.bunny.net).
+// are pinned to ISRG Root X1 and X2 (Let's Encrypt's roots, used by api.bunny.net and Bunny Storage).
 builder.Services.AddSingleton<IForwarderHttpClientFactory, BunnyHttpClientFactory>();
 
 // --- UI ---

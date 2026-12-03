@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Certs\isrg-root-x1.pem" />
+    <EmbeddedResource Include="Certs\isrg-root-x2.pem" />
   </ItemGroup>
 
   <ItemGroup>

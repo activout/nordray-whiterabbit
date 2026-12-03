@@ -168,7 +168,7 @@ src/
   Nordray.WhiteRabbit.Web            ASP.NET Core host, CLI API, sign-in pages, proxy pipeline
   Nordray.WhiteRabbit.Core           Domain types — BunnyOperation, capabilities, models
   Nordray.WhiteRabbit.Infrastructure libSQL DAOs and migrations, Mailjet/SMTP email service
-  Nordray.WhiteRabbit.Proxy          BunnyHttpClientFactory, ISRG Root X1 certificate pinning
+  Nordray.WhiteRabbit.Proxy          BunnyHttpClientFactory, ISRG Root X1/X2 certificate pinning
   Nordray.WhiteRabbit.Bunny          BunnyOperationRegistry (the hard-coded allow-list)
 tests/
   Nordray.WhiteRabbit.Tests.Unit

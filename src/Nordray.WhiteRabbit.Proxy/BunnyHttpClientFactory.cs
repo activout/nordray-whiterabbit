@@ -7,12 +7,13 @@ namespace Nordray.WhiteRabbit.Proxy;
 
 /// <summary>
 /// Replaces YARP's default IForwarderHttpClientFactory to pin outbound connections
-/// to the bunny cluster against ISRG Root X1 (Let's Encrypt's root CA).
+/// to the bunny cluster against Let's Encrypt's roots: ISRG Root X1 (api.bunny.net) and ISRG Root X2
+/// (the ECDSA root behind *.storage.bunnycdn.com).
 /// Any other cluster would get a standard handler.
 /// </summary>
 public sealed class BunnyHttpClientFactory : IForwarderHttpClientFactory
 {
-    private static readonly X509Certificate2 IsrgRootX1 = LoadIsrgRootX1();
+    private static readonly X509Certificate2[] IsrgRoots = [LoadRoot("isrg-root-x1.pem"), LoadRoot("isrg-root-x2.pem")];
 
     private static readonly HttpMessageInvoker BunnyClient = new(new SocketsHttpHandler
     {
@@ -22,7 +23,7 @@ public sealed class BunnyHttpClientFactory : IForwarderHttpClientFactory
         ConnectTimeout = TimeSpan.FromSeconds(15),
         SslOptions = new SslClientAuthenticationOptions
         {
-            RemoteCertificateValidationCallback = ValidateAgainstIsrgRootX1,
+            RemoteCertificateValidationCallback = ValidateAgainstIsrgRoots,
         },
     });
 
@@ -37,11 +38,11 @@ public sealed class BunnyHttpClientFactory : IForwarderHttpClientFactory
     public HttpMessageInvoker CreateClient(ForwarderHttpClientContext context)
         => context.ClusterId == "bunny" ? BunnyClient : DefaultClient;
 
-    private static X509Certificate2 LoadIsrgRootX1()
+    private static X509Certificate2 LoadRoot(string file)
     {
         var asm = Assembly.GetExecutingAssembly();
         var name = asm.GetManifestResourceNames()
-            .Single(n => n.EndsWith("isrg-root-x1.pem", StringComparison.Ordinal));
+            .Single(n => n.EndsWith(file, StringComparison.Ordinal));
         using var stream = asm.GetManifestResourceStream(name)!;
         using var reader = new StreamReader(stream);
         return X509Certificate2.CreateFromPem(reader.ReadToEnd());
@@ -49,15 +50,19 @@ public sealed class BunnyHttpClientFactory : IForwarderHttpClientFactory
 
     // Only the chain check is replaced (pinned root instead of the system store); a name mismatch or a missing
     // certificate is still fatal, so a certificate for another host under the same root is refused.
-    internal static bool ValidateAgainstIsrgRootX1(
+    internal static bool ValidateAgainstIsrgRoots(
         object? sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors errors)
     {
         if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != SslPolicyErrors.None) return false;
         if (certificate is not X509Certificate2 cert) return false;
         using var customChain = new X509Chain();
         customChain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-        customChain.ChainPolicy.CustomTrustStore.Add(IsrgRootX1);
+        customChain.ChainPolicy.CustomTrustStore.AddRange(IsrgRoots);
         customChain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        // The intermediates the server sent, so the chain does not depend on downloading them.
+        if (chain is not null)
+            foreach (var element in chain.ChainElements)
+                customChain.ChainPolicy.ExtraStore.Add(element.Certificate);
         return customChain.Build(cert);
     }
 }
