@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -97,7 +98,28 @@ func (f *Forwarder) proxyError(w http.ResponseWriter, r *http.Request, err error
 
 func (f *Forwarder) logResponse(resp *http.Response) error {
 	f.logf("rabbit: %s %s -> %d", resp.Request.Method, resp.Request.URL.Path, resp.StatusCode)
+	if blockedByShield(resp) {
+		// BunnyCLI only says "Forbidden"; say who refused and why that most likely happened.
+		fmt.Fprintf(os.Stderr, "rabbit: %s %s was blocked by Bunny Shield in front of the White Rabbit server (HTTP 403, errorcode %s), "+
+			"before White Rabbit saw it. Most likely a WAF rule matched the request body as a false positive; the server's "+
+			"operator can find the rule in the Shield zone's event log and disable it (README: \"Bunny Shield in front of the server\").\n",
+			resp.Request.Method, resp.Request.URL.Path, resp.Header.Get("Errorcode"))
+		body := `{"error":"blocked_by_shield","detail":"Bunny Shield in front of the White Rabbit server blocked the request (most likely a WAF false positive)."}`
+		_ = resp.Body.Close()
+		resp.Body = io.NopCloser(strings.NewReader(body))
+		resp.ContentLength = int64(len(body))
+		resp.Header.Set("Content-Length", fmt.Sprint(len(body)))
+		resp.Header.Set("Content-Type", "application/json")
+		resp.Header.Del("Content-Encoding")
+	}
 	return nil
+}
+
+// blockedByShield tells a Bunny Shield block page (403, HTML, an Errorcode header) from White Rabbit's own 403s,
+// which are JSON.
+func blockedByShield(resp *http.Response) bool {
+	return resp.StatusCode == http.StatusForbidden && resp.Header.Get("Errorcode") != "" &&
+		strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html")
 }
 
 func contextWithCredential(ctx context.Context, key string) context.Context {
