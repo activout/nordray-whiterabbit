@@ -332,13 +332,12 @@ public class SitesTests : CliFederationTests
     public async Task PullZoneRead_NeverShowsPullZoneSecrets()
     {
         FakeAccount();
-        var key = await CredentialAsync(await HumanSessionAsync(), "pullzone.read");
+        var key = await CredentialAsync(await HumanSessionAsync(), "sites.read");
         foreach (var path in new[] { "/proxy/api.bunny.net/pullzone", "/proxy/api.bunny.net/pullzone/14" })
         {
             var json = await (await SendAsync(HttpMethod.Get, path, key)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.DoesNotContain("token-auth-secret", json);
             Assert.DoesNotContain("PRIVATE-KEY-PEM", json);
-            Assert.Contains("private-pullzone", json); // pullzone.read is not limited to sites
         }
     }
 

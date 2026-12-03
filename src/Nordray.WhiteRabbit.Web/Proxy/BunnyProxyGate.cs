@@ -27,6 +27,8 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
     public const string SiteAccessItem = "bunny.site-access";
     /// <summary>Set when the request must stay within the caller's Magic Containers apps: an <see cref="AppAccess"/>.</summary>
     public const string AppAccessItem = "bunny.app-access";
+    /// <summary>Set when the caller is a CI workload, not a person.</summary>
+    public const string WorkloadItem = "bunny.workload";
     /// <summary>Data Protection purpose for the stored Bunny API keys. Changing it makes every stored key unreadable.</summary>
     public const string KeyPurpose = "BunnyApiKey.v1";
     private readonly IDataProtector _bunnyKeyProtector = dataProtection.CreateProtector(KeyPurpose);
@@ -51,20 +53,19 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
         }
 
         var allowedEvent = caller.Audit with { EventType = "proxy.request", OperationId = operationId };
+        ctx.Items[WorkloadItem] = caller.Audit.PrincipalType is PrincipalTypes.GitHubWorkload or PrincipalTypes.ForgejoWorkload;
 
-        // Capability check: every operation not marked authentication-only needs its capability. A site-aware
-        // operation is also granted by its sites.* capability, but then only on the caller's own sites.
+        // Capability check: every operation not marked authentication-only needs its capability. Site-aware operations
+        // need a sites.* capability and stay on the caller's own sites; an app's CDN zone may also be reached via mc.manage.
         if (metadata["AuthOnly"] != "true")
         {
             var capability = metadata["Capability"];
-            var siteCapability = metadata.GetValueOrDefault("SiteCapability") ?? "";
             var appCapability = metadata.GetValueOrDefault("AppCapability") ?? "";
             var direct = caller.Capabilities.Contains(capability);
-            var viaSite = !direct && siteCapability.Length > 0 && caller.Capabilities.Contains(siteCapability);
-            var viaApp = !direct && !viaSite && appCapability.Length > 0 && caller.Capabilities.Contains(appCapability);
-            if (!direct && !viaSite && !viaApp)
+            var viaApp = !direct && appCapability.Length > 0 && caller.Capabilities.Contains(appCapability);
+            if (!direct && !viaApp)
             {
-                var alternatives = new[] { siteCapability, appCapability }.Where(c => c.Length > 0).ToArray();
+                var alternatives = new[] { appCapability }.Where(c => c.Length > 0).ToArray();
                 await audit.RecordAsync(allowedEvent with { Outcome = SecurityEvent.Denied, Reason = "capability_not_granted", HttpStatus = 403 });
                 await WriteError(ctx, 403, alternatives.Length > 0
                     ? System.Text.Json.JsonSerializer.Serialize(new { error = "capability_not_granted", required = capability, or = string.Join(",", alternatives) })
@@ -77,10 +78,10 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
                 || (caller.Apps is not null && appResource != nameof(AppResource.None) && appResource != nameof(AppResource.AppPullZone));
             if (appCheck)
                 ctx.Items[AppAccessItem] = new AppAccess(caller.Apps, viaApp);
-            // The sites.* operations themselves always stay within sites; pull zone operations only when granted that way.
+            // Granted by sites.*: the request stays within the caller's sites (an app's zone via mc.manage is checked above).
             var siteResource = metadata.GetValueOrDefault("SiteResource") ?? nameof(SiteResource.None);
-            if (siteResource != nameof(SiteResource.None) && (viaSite || capability.StartsWith("sites.", StringComparison.Ordinal)))
-                ctx.Items[SiteAccessItem] = new SiteAccess(caller.Sites, viaSite);
+            if (siteResource != nameof(SiteResource.None) && direct)
+                ctx.Items[SiteAccessItem] = new SiteAccess(caller.Sites);
         }
 
         // Inject the owner's own bunny.net API key via Items, so the route transform adds it after header copying. A
@@ -187,10 +188,9 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
 }
 
 /// <summary>
-/// The request must stay within <paramref name="Scope"/> (null: any site). <paramref name="ViaSiteCapability"/>: granted by
-/// a sites.* capability standing in for pullzone.*, so the operation's site body rules apply too.
+/// The request must stay within <paramref name="Scope"/> (null: any site).
 /// </summary>
-public sealed record SiteAccess(SiteScope? Scope, bool ViaSiteCapability);
+public sealed record SiteAccess(SiteScope? Scope);
 
 /// <summary>
 /// The request must stay within <paramref name="Scope"/> (null: any app). <paramref name="ViaAppCapability"/>: a pull zone

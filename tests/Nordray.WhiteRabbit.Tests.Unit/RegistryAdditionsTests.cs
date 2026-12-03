@@ -14,13 +14,11 @@ public class RegistryAdditionsTests
     [InlineData("PATCH", "/proxy/api.bunny.net/mc/apps/abc/containers/def", "mc.container.update")]
     [InlineData("GET", "/proxy/api.bunny.net/mc/registries", "mc.registry.list")]
     [InlineData("GET", "/proxy/api.bunny.net/database/v2/databases", "db.database.list")]
-    [InlineData("POST", "/proxy/api.bunny.net/database/v2/databases", "db.database.create")]
     [InlineData("PUT", "/proxy/api.bunny.net/database/v2/databases/x/auth/generate", "db.token.generate")]
     [InlineData("PUT", "/proxy/api.bunny.net/mc/apps/abc/containers/def/env", "mc.container.env.set")]
     [InlineData("PUT", "/proxy/api.bunny.net/mc/apps/abc", "mc.app.update")]
     [InlineData("POST", "/proxy/api.bunny.net/mc/apps", "mc.app.create")]
     [InlineData("DELETE", "/proxy/api.bunny.net/mc/apps/abc", "mc.app.delete")]
-    [InlineData("DELETE", "/proxy/api.bunny.net/database/v2/databases/x", "db.database.delete")]
     [InlineData("POST", "/proxy/api.bunny.net/database/v1/live/live_db", "db.live.metrics")]
     [InlineData("GET", "/proxy/api.bunny.net/user", "core.user.get")]
     public void PathsBunnyCliSends_AreRegistered(string method, string path, string operationId) =>
@@ -33,7 +31,7 @@ public class RegistryAdditionsTests
         {
             Assert.Equal(Core.BunnyCredentialKind.AccountApiKey, op.CredentialKind);
             Assert.False(op.RequiresAuthenticationOnly, op.OperationId);
-            Assert.Contains(op.RequiredCapability, new[] { "mc.read", "mc.deploy", "mc.env", "mc.manage", "db.read", "db.manage", "db.token" });
+            Assert.Contains(op.RequiredCapability, new[] { "mc.read", "mc.deploy", "mc.env", "mc.manage", "db.read", "db.token" });
         }
     }
 
@@ -43,7 +41,7 @@ public class RegistryAdditionsTests
         var deletes = _registry.GetAll()
             .Where(o => o.IncomingMethod == "DELETE" && (o.OperationId.StartsWith("mc.", StringComparison.Ordinal) || o.OperationId.StartsWith("db.", StringComparison.Ordinal)))
             .Select(o => (o.OperationId, o.RequiredCapability)).OrderBy(o => o.OperationId).ToList();
-        Assert.Equal([("db.database.delete", "db.manage"), ("mc.app.delete", "mc.manage")], deletes);
+        Assert.Equal([("mc.app.delete", "mc.manage")], deletes);
         Assert.DoesNotContain(_registry.GetAll(), o => o.IncomingPathTemplate.Contains("/log/forwarding", StringComparison.Ordinal));
         // The only token-issuing operation is the explicit db.token one.
         Assert.Equal(["db.token.generate"], _registry.GetAll().Where(o => o.IncomingPathTemplate.Contains("/auth/", StringComparison.Ordinal)).Select(o => o.OperationId));
@@ -101,7 +99,6 @@ public class RegistryAdditionsTests
     [InlineData("db.read", "every Bunny Database database")]
     [InlineData("db.read", "limits")]
     [InlineData("mc.manage", "delete any app")]
-    [InlineData("db.manage", "delete any database")]
     public void CapabilityDescriptions_CoverEveryOperation(string capability, string phrase) =>
         Assert.Contains(phrase, _registry.GetCapabilities().Single(c => c.Name == capability).Description);
 

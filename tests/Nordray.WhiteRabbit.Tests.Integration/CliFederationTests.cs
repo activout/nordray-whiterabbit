@@ -626,16 +626,16 @@ public class CliFederationCredentialsAndProxyTests : CliFederationTests
     {
         await CreateBindingAsync(await HumanSessionAsync(), GitHubBinding()); // statistics.read only
         var workload = (await ExchangeAsync(GitHubToken())).Body.GetProperty("access_token").GetString()!;
-        var response = await SendAsync(HttpMethod.Post, "/api/cli/credentials", workload, new { capabilities = new[] { "statistics.read", "dns.write" } });
+        var response = await SendAsync(HttpMethod.Post, "/api/cli/credentials", workload, new { capabilities = new[] { "statistics.read", "mc.read" } });
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Contains("dns.write", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("mc.read", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task Credentials_NarrowedKey_CannotUseOtherCapabilities()
     {
         var human = await HumanSessionAsync();
-        var key = await CredentialAsync(human, "dns.read");
+        var key = await CredentialAsync(human, "mc.read");
 
         var response = await ProxyAsync(key, "/proxy/api.bunny.net/statistics");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -1062,7 +1062,6 @@ public class CliFederationMagicContainersAndDatabaseTests : CliFederationTests
     [Theory]
     [InlineData("GET", "/proxy/api.bunny.net/database/v2/databases", "db.read")]
     [InlineData("GET", "/proxy/api.bunny.net/database/v1/config", "db.read")]
-    [InlineData("POST", "/proxy/api.bunny.net/database/v2/databases", "db.manage")]
     [InlineData("PUT", "/proxy/api.bunny.net/database/v2/databases/db-1/auth/generate", "db.token")]
     [InlineData("GET", "/proxy/api.bunny.net/mc/apps", "mc.read")]
     [InlineData("POST", "/proxy/api.bunny.net/mc/apps/app-1/restart", "mc.deploy")]
@@ -1070,10 +1069,9 @@ public class CliFederationMagicContainersAndDatabaseTests : CliFederationTests
     [InlineData("POST", "/proxy/api.bunny.net/mc/apps", "mc.manage")]
     [InlineData("PUT", "/proxy/api.bunny.net/mc/apps/app-1", "mc.manage")]
     [InlineData("DELETE", "/proxy/api.bunny.net/mc/apps/app-1", "mc.manage")]
-    [InlineData("DELETE", "/proxy/api.bunny.net/database/v2/databases/db-1", "db.manage")]
     public async Task NewOperations_NeedTheirOwnCapability(string method, string path, string capability)
     {
-        var others = new[] { "db.read", "db.manage", "db.token", "mc.read", "mc.deploy", "mc.env", "mc.manage" }.Where(c => c != capability).ToArray();
+        var others = new[] { "db.read", "db.token", "mc.read", "mc.deploy", "mc.env", "mc.manage" }.Where(c => c != capability).ToArray();
         var without = await CredentialAsync(await HumanSessionAsync(), others);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendWithKeyAsync(new HttpMethod(method), path, without, method is "GET" or "DELETE" ? null : "{}")).StatusCode);
 
@@ -1087,9 +1085,12 @@ public class CliFederationMagicContainersAndDatabaseTests : CliFederationTests
     [InlineData("DELETE", "/proxy/api.bunny.net/mc/registries/7")]
     [InlineData("DELETE", "/proxy/api.bunny.net/mc/apps/app-1/volumes/v-1")]
     [InlineData("POST", "/proxy/api.bunny.net/database/v1/groups/g-1/auth/generate")]
+    [InlineData("POST", "/proxy/api.bunny.net/database/v2/databases")]
+    [InlineData("DELETE", "/proxy/api.bunny.net/database/v2/databases/db-1")]
+    [InlineData("GET", "/proxy/api.bunny.net/dnszone")]
     public async Task DeliberatelyUnsupportedOperations_AreNotFound(string method, string path)
     {
-        var key = await CredentialAsync(await HumanSessionAsync(), "mc.read", "mc.deploy", "mc.env", "mc.manage", "db.read", "db.manage", "db.token");
+        var key = await CredentialAsync(await HumanSessionAsync(), "mc.read", "mc.deploy", "mc.env", "mc.manage", "db.read", "db.token");
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithKeyAsync(new HttpMethod(method), path, key, method is "GET" or "DELETE" ? null : "{}")).StatusCode);
         Assert.Empty(_upstreamRequests);
     }

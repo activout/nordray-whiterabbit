@@ -15,12 +15,19 @@ public sealed record BunnyOperation(
     string? RestoreRedactedEnvironmentFrom = null,
     IReadOnlyList<string>? AllowedBodyFields = null,
     string? RestoreRedactedAppEnvironmentFrom = null,
-    string? SiteCapability = null,
     SiteResource SiteResource = SiteResource.None,
     IReadOnlyList<string>? SiteAllowedBodyFields = null,
     AppResource AppResource = AppResource.None,
-    string? AppCapability = null)
+    string? AppCapability = null,
+    IReadOnlyList<string>? WorkloadVisibleJsonFields = null)
 {
+    /// <summary>
+    /// For CI workloads, the only top-level response fields passed on; everything else is removed. Null means the
+    /// whole (redacted) response. Used where a human may see more than a CI job needs, e.g. the account owner's
+    /// contact and billing details.
+    /// </summary>
+    public IReadOnlyList<string>? WorkloadVisibleJsonFields { get; init; } = WorkloadVisibleJsonFields;
+
     /// <summary>Which Magic Containers app the request is about, for the app scope check.</summary>
     public AppResource AppResource { get; init; } = AppResource;
 
@@ -30,17 +37,11 @@ public sealed record BunnyOperation(
     /// </summary>
     public string? AppCapability { get; init; } = AppCapability;
 
-    /// <summary>
-    /// A second capability that also grants the operation, but only on the caller's own sites (<see cref="SiteResource"/>
-    /// says how the zone is found). A caller with <see cref="RequiredCapability"/> is not limited to sites.
-    /// </summary>
-    public string? SiteCapability { get; init; } = SiteCapability;
-
     /// <summary>Which zone the request is about, for the site scope check. None for operations that are not site-aware.</summary>
     public SiteResource SiteResource { get; init; } = SiteResource;
 
     /// <summary>
-    /// Like <see cref="AllowedBodyFields"/>, but only when the operation was granted through <see cref="SiteCapability"/>.
+    /// Like <see cref="AllowedBodyFields"/>, for operations on a site's zones (checked with the site scope).
     /// <c>Name=value</c> allows the field only with exactly that value.
     /// </summary>
     public IReadOnlyList<string>? SiteAllowedBodyFields { get; init; } = SiteAllowedBodyFields;

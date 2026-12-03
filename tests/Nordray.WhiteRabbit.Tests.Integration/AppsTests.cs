@@ -158,9 +158,10 @@ public class AppsTests : CliFederationTests
     }
 
     [Fact]
-    public async Task BindingWithoutApps_StaysAccountWide_ButMcManageDeletesOnlyAppPullZones()
+    public async Task BindingWithoutApps_ReadsAccountWide()
     {
-        var binding = new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["mc.read", "mc.manage"]);
+        // mc.read alone may stay account-wide; changing apps needs an app scope (Admin_AppBindingsStayNarrow).
+        var binding = new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["mc.read"]);
         var (key, principal) = await KeyAsync(binding, TagToken());
         // No app scope: the API leaves the field out.
         Assert.False(principal.TryGetProperty("apps", out var apps) && apps.ValueKind != JsonValueKind.Null);
@@ -168,9 +169,23 @@ public class AppsTests : CliFederationTests
         var list = await (await SendAsync(HttpMethod.Get, Mc, key)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Contains("other-app", list);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, $"{Mc}/app-other", key)).StatusCode);
-        // mc.manage stands in for pullzone.write only on a pull zone Bunny linked to an existing app.
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/pullzone/20", key)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/pullzone/22", key)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AccountDetails_ShowOnlyTheIdsToAWorkload()
+    {
+        var binding = new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["account.read"]);
+        var (key, _) = await KeyAsync(binding, TagToken());
+        _upstream = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"Id":"u1","AccountId":"a1","Email":"owner@example.com","StreetAddress":"Gatan 1","Balance":12.5}""",
+                Encoding.UTF8, "application/json"),
+        };
+        var response = await SendAsync(HttpMethod.Get, "/proxy/api.bunny.net/user", key);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!.AsObject();
+        Assert.Equal(["AccountId", "Id"], user.Select(p => p.Key).Order());
+        Assert.Equal("a1", user["AccountId"]!.GetValue<string>());
     }
 
     [Fact]
@@ -189,6 +204,14 @@ public class AppsTests : CliFederationTests
     [InlineData("apps_on_pull_request_binding")]
     [InlineData("app_without_mc")]
     [InlineData("bad_app_name")]
+    [InlineData("mc_deploy_without_app")]
+    [InlineData("mc_env_without_app")]
+    [InlineData("mc_manage_without_app")]
+    [InlineData("pullzone_write")]
+    [InlineData("pullzone_read")]
+    [InlineData("dns_write")]
+    [InlineData("dns_read")]
+    [InlineData("db_manage")]
     public async Task Admin_AppBindingsStayNarrow(string variant)
     {
         var human = await HumanSessionAsync();
@@ -200,6 +223,14 @@ public class AppsTests : CliFederationTests
             "apps_on_pull_request_binding" => PullRequestBinding() with { Apps = ["example-app-master"] },
             "app_without_mc" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["statistics.read"], Apps: ["example-app-master"]),
             "bad_app_name" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["mc.read"], Apps: ["Example_App"]),
+            "mc_deploy_without_app" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["mc.read", "mc.deploy"]),
+            "mc_env_without_app" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["mc.env"]),
+            "mc_manage_without_app" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["mc.read", "mc.manage"]),
+            "pullzone_write" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["pullzone.write"]),
+            "pullzone_read" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["pullzone.read"]),
+            "dns_write" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["dns.write"]),
+            "dns_read" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["dns.read"]),
+            "db_manage" => new BindingBody("codebahn", Repo, null, "", Workflow, Capabilities: ["db.read", "db.manage"]),
             _ => throw new ArgumentException(variant),
         };
         var (status, body) = await CreateBindingAsync(human, binding);

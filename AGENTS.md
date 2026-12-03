@@ -80,7 +80,7 @@ CI job (OIDC token)        rabbit CLI (browser + emailed code)
 ## Bunny integration rules
 
 - **Base URL:** `https://api.bunny.net`, plus Edge Storage (`<region>.storage.bunnycdn.com`) for the files of a Bunny Site's own storage zone only (`sites.file.*`, `CredentialKind = StorageZonePassword`). Do not add `video.bunnycdn.com` or general storage access.
-- **API families:** Core Platform (pull zones, DNS, statistics, regions), Shield, Bunny Sites (site storage zones and their files, with the pull zone operations a deploy needs), and the reviewed subset of Magic Containers (`/mc/…`) and Bunny Database (`/database/…`). Fields that hold secrets the capability does not cover (e.g. environment variable values) are listed in `RedactJsonFields` and redacted in the response.
+- **API families:** Core Platform (pull zones, DNS, statistics, regions), Bunny Sites (site storage zones and their files, with the pull zone operations a deploy needs), and the reviewed subset of Magic Containers (`/mc/…`) and Bunny Database (`/database/…`). Fields that hold secrets the capability does not cover (e.g. environment variable values) are listed in `RedactJsonFields` and redacted in the response.
 - **Every proxied route must be listed in `BunnyOperationRegistry`.** An operation not in the registry is rejected with 404.
 - **Never auto-proxy based on OpenAPI alone.** OpenAPI specs may be used as a developer productivity aid (generating candidate lists, DTOs), but the registry is the sole runtime authority.
 - Bunny credentials are injected server side. They must never be returned to the client or logged.
@@ -125,9 +125,12 @@ The capabilities and their descriptions live in `BunnyOperationRegistry` (the RE
 GET    /proxy/api.bunny.net/region          -> RequiresAuthenticationOnly = true
 GET    /proxy/api.bunny.net/user            -> account.read
 GET    /proxy/api.bunny.net/statistics      -> statistics.read
-GET    /proxy/api.bunny.net/pullzone        -> pullzone.read
-POST   /proxy/api.bunny.net/pullzone/{id}   -> pullzone.write
-DELETE /proxy/api.bunny.net/pullzone/{id}   -> pullzone.write
+GET    /proxy/api.bunny.net/pullzone        -> sites.read   (filtered to the caller's sites)
+POST   /proxy/api.bunny.net/pullzone/{id}   -> sites.deploy (the site's own zone, SiteAllowedBodyFields only)
+DELETE /proxy/api.bunny.net/pullzone/{id}   -> sites.manage (or mc.manage for an app's own CDN zone)
+
+Every capability must be usable by a CI binding; what only an operator needs (DNS, other pull zones, Shield, logs)
+stays out of the registry and is done with the operator's own `bunny` CLI.
 ```
 
 ---
@@ -137,10 +140,10 @@ DELETE /proxy/api.bunny.net/pullzone/{id}   -> pullzone.write
 White Rabbit uses capability-based authorisation. There is no policy engine and no per-zone grant, with two exceptions: **Bunny Sites are scoped by site name, and Magic Containers apps can be scoped by app name.**
 - A site's zones are named `sites-<site>-<6 characters>` by BunnyCLI (`SiteScope`). A binding with a `sites.*` capability names its sites (`--site`), and a session reaches only those; a human session reaches every site.
 - The `sites.*` operations (site storage zones, site files) never reach a zone that is not a site zone, for any caller.
-- Pull zone operations also accept a `sites.*` capability (`SiteCapability`). Granted that way, lists are filtered to the scope, an out-of-scope zone is 404, creates must name a scoped zone (a pull zone with that site's own storage zone as origin), and only `SiteAllowedBodyFields` are accepted. Granted through `pullzone.*`, they are account-wide as before.
+- Pull zone operations require a `sites.*` capability: lists are filtered to the scope, an out-of-scope zone is 404, creates must name a scoped zone (a pull zone with that site's own storage zone as origin), and only `SiteAllowedBodyFields` are accepted.
 - `ScopePolicy` checks the zone (read upstream by ID with the owner's key) before forwarding; `SiteResponses` filters lists.
 
-**Apps (`AppScope`, `AppResource` on each `/mc/apps…` operation).** A binding may name apps (`--app`); its `mc.*` then reach only those, and a binding without apps stays account-wide (unchanged). An app addressed by ID is read upstream and must be named in the scope (404 otherwise), a create or replace must name one of them, and the app list is filtered. `mc.manage` also stands in for `pullzone.write` on one operation (`AppCapability`): deleting the CDN pull zone Bunny made for an app's endpoint, found through the pull zone's `MagicContainersAppId`, while that app exists and is in scope.
+**Apps (`AppScope`, `AppResource` on each `/mc/apps…` operation).** A binding may name apps (`--app`); its `mc.*` then reach only those, and `mc.deploy`, `mc.env` and `mc.manage` need apps (`--app`) or an app prefix; `mc.read` alone may stay account-wide. An app addressed by ID is read upstream and must be named in the scope (404 otherwise), a create or replace must name one of them, and the app list is filtered. `mc.manage` also grants one pull zone operation (`AppCapability`): deleting the CDN pull zone Bunny made for an app's endpoint, found through the pull zone's `MagicContainersAppId`, while that app exists and is in scope.
 
 **Pull request bindings** (`--site-prefix example-site-pr-` and/or `--app-prefix example-app-pr-`) are the only bindings that accept `pull_request`, and nothing else: no ref, exactly the `pull_request` event, only `sites.*` with a site prefix and `mc.*` with an app prefix. The session's one site and/or one app is `<prefix><PR number>`, taken from the token's ref (`refs/pull/N/head` on Forgejo, `/merge` on GitHub). Fork PRs get no OIDC token from GitHub or Forgejo. A PR job may have changed its own workflow, so it must never reach anything but its own preview site.
 
