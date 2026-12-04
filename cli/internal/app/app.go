@@ -9,11 +9,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +24,7 @@ import (
 	"time"
 
 	"github.com/activout/nordray-whiterabbit/cli/internal/api"
+	"github.com/activout/nordray-whiterabbit/cli/internal/bunny"
 	"github.com/activout/nordray-whiterabbit/cli/internal/ci"
 	"github.com/activout/nordray-whiterabbit/cli/internal/config"
 	"github.com/activout/nordray-whiterabbit/cli/internal/login"
@@ -144,7 +148,7 @@ White Rabbit commands:
   auth whoami [--json]                             Show the signed-in user or CI workload
   auth logout                                      Revoke and forget the session
   env list | add NAME URL | use NAME | remove NAME Manage White Rabbit servers
-  admin key set | rm                               Store or remove your bunny.net API key (read from stdin)
+  admin key set [--expiry D] [--allow-ip IP] | rm   Create a scoped bunny.net key from your account key and store it, or remove it
   admin bindings list | add ... | rm ID            Manage CI workload bindings (interactive session only)
   admin audit [--since 24h] [--binding ID] [--limit N] [--json]
                                                    Show your security events, including your CI workloads
@@ -444,8 +448,10 @@ func (a *App) login(ctx context.Context, args []string) (int, error) {
 		fmt.Fprintf(a.Stderr, "rabbit: warning: %v; the session is not saved and later commands will ask you to sign in again\n", err)
 	}
 	fmt.Fprintf(a.Stdout, "Signed in to %s as %s until %s.\n", a.selected.Label(), s.Principal.Email, s.ExpiresAt.Local().Format(time.RFC1123))
-	if !s.Principal.HasBunnyKey {
-		fmt.Fprintln(a.Stdout, "No bunny.net API key is stored yet: run rabbit admin key set.")
+	if p, err := a.client().WhoAmI(ctx, s.AccessToken); err == nil {
+		if status, attention := bunnyKeyStatus(p, time.Now()); attention {
+			fmt.Fprintln(a.Stdout, "bunny.net key: "+status+".")
+		}
 	}
 	return 0, nil
 }
@@ -506,10 +512,7 @@ func (a *App) whoami(ctx context.Context, args []string) (int, error) {
 			rows = append(rows, [2]string{"Binding", strconv.FormatInt(*p.BindingId, 10)})
 		}
 	}
-	bunnyKey := "stored"
-	if !p.HasBunnyKey {
-		bunnyKey = "not set (rabbit admin key set)"
-	}
+	bunnyKey, _ := bunnyKeyStatus(p, time.Now())
 	rows = append(rows, [2]string{"Issuer", p.Issuer}, [2]string{"Capabilities", strings.Join(p.Capabilities, ", ")},
 		[2]string{"Bunny key", bunnyKey},
 		[2]string{"Session until", p.SessionExpiresAt.Local().Format(time.RFC1123)})
@@ -545,11 +548,25 @@ func (a *App) logout(ctx context.Context) (int, error) {
 
 // ---------------------------------------------------------------- admin key
 
-// bunnyKey stores or removes the owner's bunny.net API key. The key is read from stdin, without echo on a terminal,
-// so it never appears in argv, shell history or the process list.
+// bunnyKey stores or removes the owner's bunny.net key. set reads the account API key (BUNNYNET_API_KEY, or stdin
+// without echo, so it never appears in argv, shell history or the process list), creates a scoped API key with only
+// the permissions White Rabbit's capabilities need, and stores that: the account key never leaves this machine. The
+// scoped key it replaces is deleted at bunny.net.
 func (a *App) bunnyKey(ctx context.Context, sub string, args []string) (int, error) {
-	if len(args) > 0 || (sub != "set" && sub != "rm" && sub != "remove") {
-		return 2, usageError{"usage: rabbit admin key set | rm (set reads the key from stdin)"}
+	const usage = "usage: rabbit admin key set [--expiry never|30d|1y|YYYY-MM-DD] [--allow-ip IP/CIDR ...] | rm " +
+		"(set reads the account API key from BUNNYNET_API_KEY or stdin)"
+	fs := flag.NewFlagSet("admin key "+sub, flag.ContinueOnError)
+	fs.SetOutput(a.Stderr)
+	expiryFlag := fs.String("expiry", "never", "when the scoped key stops working: never, a duration such as 30d or 1y, or a date")
+	var allowIPs multi
+	fs.Var(&allowIPs, "allow-ip", "an IP address or CIDR block that may use the scoped key (repeatable; default any)")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || (sub != "set" && sub != "rm" && sub != "remove") ||
+		(sub != "set" && len(args) > 0) {
+		return 2, usageError{usage}
+	}
+	expiry, err := parseExpiry(*expiryFlag, time.Now())
+	if err != nil {
+		return 2, usageError{err.Error()}
 	}
 	if p, _ := a.ciPlatform(); p != ci.None {
 		return 1, errors.New("the bunny.net API key can only be managed from an interactive session, not from CI")
@@ -559,25 +576,149 @@ func (a *App) bunnyKey(ctx context.Context, sub string, args []string) (int, err
 	if err != nil {
 		return 1, err
 	}
+	before, err := a.client().WhoAmI(ctx, token)
+	if err != nil {
+		return 1, err
+	}
 	if sub != "set" {
 		if err := a.client().RemoveBunnyKey(ctx, token); err != nil {
 			return 1, err
 		}
-		fmt.Fprintln(a.Stdout, "Removed the bunny.net API key.")
+		fmt.Fprintln(a.Stdout, "Removed the bunny.net API key from White Rabbit.")
+		a.deleteOldScopedKey(ctx, a.Getenv("BUNNYNET_API_KEY"), before.BunnyKeyId)
 		return 0, nil
 	}
-	key, err := a.readSecret("bunny.net API key: ")
+
+	accountKey := strings.TrimSpace(a.Getenv("BUNNYNET_API_KEY"))
+	if accountKey == "" {
+		if accountKey, err = a.readSecret("bunny.net account API key: "); err != nil {
+			return 1, err
+		}
+	}
+	if accountKey == "" {
+		return 2, usageError{"no key given: set BUNNYNET_API_KEY, type it at the prompt or pipe it in, e.g. rabbit admin key set < key.txt"}
+	}
+	if strings.HasPrefix(accountKey, bunny.ScopedKeyPrefix) {
+		return 2, usageError{"give the account API key: rabbit creates the scoped key White Rabbit stores from it"}
+	}
+	cfg, err := a.client().Config(ctx)
 	if err != nil {
 		return 1, err
 	}
-	if key == "" {
-		return 2, usageError{"no key given: type it at the prompt or pipe it in, e.g. rabbit admin key set < key.txt"}
+	permissions := map[string]bool{}
+	for _, c := range cfg.Capabilities {
+		for _, p := range c.BunnyPermissions {
+			permissions[p] = true
+		}
 	}
-	if err := a.client().SetBunnyKey(ctx, token, key); err != nil {
+	if len(permissions) == 0 {
+		return 1, errors.New("this White Rabbit server does not say which bunny.net permissions it needs: upgrade it first")
+	}
+	b := &bunny.Client{URL: a.bunnyURL(), Key: accountKey, HTTP: a.HTTP}
+	user, err := b.User(ctx)
+	if err != nil {
 		return 1, err
 	}
-	fmt.Fprintln(a.Stdout, "Stored the bunny.net API key.")
+	created, err := b.CreateScopedKey(ctx, bunny.ScopedKeyRequest{
+		Name:        fmt.Sprintf("White Rabbit %s %s", serverHost(a.selected.URL), time.Now().UTC().Format("2006-01-02 15:04:05")),
+		Description: "Created by rabbit admin key set for " + a.selected.URL + ". White Rabbit holds it; rabbit admin key rm deletes it.",
+		ValidIps:    allowIPs,
+		Expiry:      expiry,
+		Permissions: slices.Sorted(maps.Keys(permissions)),
+	})
+	if err != nil {
+		return 1, err
+	}
+	err = a.client().SetBunnyKey(ctx, token, api.BunnyKey{APIKey: created.Key, KeyId: created.Id, ExpiresUtc: expiry,
+		BunnyUserId: user.Id, BunnyAccountId: user.AccountId})
+	if err != nil {
+		if delErr := b.DeleteScopedKey(ctx, created.Id); delErr != nil {
+			fmt.Fprintf(a.Stderr, "rabbit: could not delete the unused scoped key %s: %v\n", created.Id, delErr)
+		}
+		return 1, err
+	}
+	until := "it never expires"
+	if expiry != nil {
+		until = "it expires " + expiry.Local().Format(time.RFC1123) + "; run rabbit admin key set again before then"
+	}
+	fmt.Fprintf(a.Stdout, "Stored scoped key %s (%s).\n", created.Id, until)
+	if before.BunnyKeyId != "" && before.BunnyKeyId != created.Id {
+		a.deleteOldScopedKey(ctx, accountKey, before.BunnyKeyId)
+	}
 	return 0, nil
+}
+
+// deleteOldScopedKey deletes a scoped key White Rabbit no longer holds, or says how to when there is no account key.
+func (a *App) deleteOldScopedKey(ctx context.Context, accountKey, id string) {
+	if id == "" {
+		return
+	}
+	if accountKey == "" {
+		fmt.Fprintf(a.Stdout, "Delete the scoped key %s at bunny.net: bunny api DELETE /apikey/scoped/%s\n", id, id)
+		return
+	}
+	if err := (&bunny.Client{URL: a.bunnyURL(), Key: accountKey, HTTP: a.HTTP}).DeleteScopedKey(ctx, id); err != nil {
+		fmt.Fprintf(a.Stderr, "rabbit: could not delete the previous scoped key %s: %v\n", id, err)
+		return
+	}
+	fmt.Fprintf(a.Stdout, "Deleted the previous scoped key %s.\n", id)
+}
+
+func serverHost(server string) string {
+	if u, err := url.Parse(server); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return server
+}
+
+func (a *App) bunnyURL() string {
+	if u := a.Getenv("BUNNYNET_API_URL"); u != "" {
+		return u
+	}
+	return bunny.DefaultURL
+}
+
+// parseExpiry accepts "never" (nil), whole days or years ("30d", "1y"), or a date ("2027-12-31", UTC midnight).
+func parseExpiry(s string, now time.Time) (*time.Time, error) {
+	if s == "never" {
+		return nil, nil
+	}
+	var t time.Time
+	if years, ok := strings.CutSuffix(s, "y"); ok {
+		if n, err := strconv.Atoi(years); err == nil && n > 0 {
+			t = now.AddDate(n, 0, 0)
+		}
+	} else if d, err := parseAge(s); err == nil {
+		t = now.Add(d)
+	} else if d, err := time.Parse(time.DateOnly, s); err == nil {
+		t = d
+	}
+	if t.IsZero() || !t.After(now) {
+		return nil, fmt.Errorf("--expiry must be never, a duration such as 30d or 1y, or a future date (YYYY-MM-DD), not %q", s)
+	}
+	t = t.UTC().Truncate(time.Second)
+	return &t, nil
+}
+
+// bunnyKeyStatus describes the stored key, and whether it needs attention (expired, expiring soon, or an account key).
+func bunnyKeyStatus(p *api.Principal, now time.Time) (string, bool) {
+	switch {
+	case !p.HasBunnyKey:
+		return "not set (rabbit admin key set)", true
+	case p.BunnyKey == "account":
+		return "account API key: run rabbit admin key set to replace it with a scoped key", true
+	case p.BunnyKeyExpiresAt == nil:
+		return strings.TrimSpace("scoped key " + p.BunnyKeyId + ", never expires"), false
+	}
+	exp := *p.BunnyKeyExpiresAt
+	days := int(exp.Sub(now).Hours() / 24)
+	switch {
+	case !exp.After(now):
+		return fmt.Sprintf("scoped key %s EXPIRED %s: run rabbit admin key set", p.BunnyKeyId, exp.Local().Format(time.DateOnly)), true
+	case days < 14:
+		return fmt.Sprintf("scoped key %s expires %s, in %d days: run rabbit admin key set", p.BunnyKeyId, exp.Local().Format(time.DateOnly), days), true
+	}
+	return fmt.Sprintf("scoped key %s, expires %s", p.BunnyKeyId, exp.Local().Format(time.DateOnly)), false
 }
 
 // readSecret prompts without echo when stdin is a terminal, and otherwise reads the first line of stdin.

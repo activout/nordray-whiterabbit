@@ -2,8 +2,8 @@
 
 ## Project overview
 
-**Nordray White Rabbit** is an open source broker that keeps the bunny.net API key out of CI/CD. bunny.net has a single
-all-powerful account key and no OIDC or scoped keys; White Rabbit holds the key server side and gives GitHub Actions and
+**Nordray White Rabbit** is an open source broker that keeps the bunny.net API key out of CI/CD. bunny.net has no OIDC,
+and its scoped API keys cannot follow sites, PR previews or body fields; White Rabbit holds a scoped key server side and gives GitHub Actions and
 Forgejo Actions jobs short-lived, capability-limited virtual credentials based on their own OIDC tokens.
 
 Root .NET namespace: `Nordray.WhiteRabbit`
@@ -203,7 +203,8 @@ Requirements:
 ## Data model (libSQL; see `Database/Schema/*.sql` for the authoritative schema)
 
 ### users
-`Id`, `Subject`, `Email`, `DisplayName`, `CreatedUtc`, `LastLoginUtc`
+`Id`, `Subject`, `Email`, `DisplayName`, `CreatedUtc`, `LastLoginUtc`, `BunnyApiKey` (protected), `BunnyKeyId`,
+`BunnyKeyExpiresUtc`, `BunnyUserId`, `BunnyAccountId`
 
 ### login_codes
 `Id`, `Email`, `CodeHash`, `CreatedUtc`, `ExpiresUtc`, `ConsumedUtc`, `RequestIp`
@@ -265,7 +266,7 @@ GET  /api/cli/whoami            session -> principal, current capabilities, has_
 POST /api/cli/revoke            revoke a credential, or the session and its credentials
 GET|POST /api/admin/bindings    human session only: list/create own workload bindings
 DELETE /api/admin/bindings/{id} human session only: revoke own binding
-PUT|DELETE /api/admin/bunny-key human session only: store/remove own bunny.net API key (never returned)
+PUT|DELETE /api/admin/bunny-key human session only: store/remove own scoped bunny.net key (never returned)
 GET  /api/admin/audit           human session only: own SecurityEvents (since, binding_id, limit ≤ 500)
 GET  /health   process liveness
 GET  /ready    database reachable and all migrations applied (503 otherwise)
@@ -373,12 +374,27 @@ Additional protections:
 
 ## Bunny credential injection
 
-Each owner's bunny.net account API key is set with `rabbit admin key set` (`PUT /api/admin/bunny-key`), protected
-with ASP.NET Data Protection (purpose `BunnyApiKey.v1`, key ring in the database) and stored in `Users.BunnyApiKey`.
+Each owner's bunny.net key is a **scoped API key** (`bnyscpd_…`). `rabbit admin key set` reads the account API key
+locally (stdin or `BUNNYNET_API_KEY`), reads `/user`, creates the scoped key at bunny.net (`POST /apikey/scoped`) with
+the union of every capability's `BunnyPermissions` (from `/api/cli/config`, each product's resources `*`, optional
+expiry and IP allowlist), stores it with `PUT /api/admin/bunny-key` and deletes the scoped key it replaced. The account
+key never reaches White Rabbit. The server refuses keys without the `bnyscpd_` prefix and scoped keys that can list
+scoped keys (`GET /apikey/scoped` succeeds only for "Grant all"). Keys stored before this stay usable and `whoami`
+reports them as `bunny_key: account`.
+
+The key is protected with ASP.NET Data Protection (purpose `BunnyApiKey.v1`, key ring in the database) and stored in
+`Users.BunnyApiKey`, with `BunnyKeyId`, `BunnyKeyExpiresUtc` and the account's `BunnyUserId`/`BunnyAccountId`.
 `BunnyProxyGate` decrypts it per request for operations with `CredentialKind = AccountApiKey` and sets it as
-`AccessKey`. It must:
+`AccessKey`. bunny's `/user` refuses scoped keys, so `core.user.get` is answered locally with the stored ids. A 401
+from bunny.net becomes `401 bunny_key_rejected` (audited with the upstream status). The key must:
 - never be written to logs or SecurityEvents
-- never be returned in any HTTP response body or header (`whoami` reports only `has_bunny_key`)
+- never be returned in any HTTP response body or header (`whoami` reports `has_bunny_key`, `bunny_key`, the key's id
+  and expiry)
+
+When adding an operation, add the scoped key permission it needs (bunny's endpoint docs list it as "Scoped API key
+permissions") to its capability's `BunnyPermissions`; owners pick it up the next time they run `rabbit admin key set`.
+Scoped keys are refused by `/user`, `/apikey/scoped*`, `/database/v1/config*` and `/database/v1/live/live_db`
+(checked 2026-12-04).
 
 `StorageZonePassword` is used for the files of a site's storage zone: `ScopePolicy` looks the zone up by name with the
 owner's key, injects its password as `AccessKey` and sends the request to the zone's own region host. Zone passwords

@@ -130,4 +130,17 @@ public class BunnyOperationRegistryTests
         var ids = _registry.GetAll().Select(op => op.OperationId).ToList();
         Assert.Equal(ids.Count, ids.Distinct().Count());
     }
+
+    [Fact]
+    public void EveryCapability_NamesTheScopedKeyPermissionsItNeeds()
+    {
+        // Only the products White Rabbit proxies; /user (account.read) is answered locally with a scoped key.
+        var known = new System.Text.RegularExpressions.Regex(
+            @"^(PullZone|StorageZone|MagicContainers|Database)\.(Read|Create|Update|Delete|Purge|Statistics)$");
+        foreach (var c in _registry.GetCapabilities())
+        {
+            Assert.All(c.BunnyPermissions, p => Assert.Matches(known, p));
+            Assert.True(c.Name == "account.read" || c.BunnyPermissions.Count > 0, c.Name + " names no bunny permission");
+        }
+    }
 }

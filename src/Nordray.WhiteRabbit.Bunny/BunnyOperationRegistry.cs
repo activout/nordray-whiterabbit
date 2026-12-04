@@ -599,33 +599,45 @@ public sealed class BunnyOperationRegistry
     [
         new("account.read", "Read account details",
             "Read the account's ID, the owner's name and email, roles, balance, billing details and address. " +
-            "`bunny whoami` and `bunny apps deploy` need it. A CI job sees only the account's Id and AccountId."),
-        new("statistics.read", "Read statistics", "Read account-level traffic and billing statistics."),
+            "`bunny whoami` and `bunny apps deploy` need it. A CI job sees only the account's Id and AccountId, and so " +
+            "does everyone once the stored key is a scoped key (White Rabbit then answers itself).",
+            []),
+        new("statistics.read", "Read statistics", "Read account-level traffic and billing statistics.",
+            ["PullZone.Statistics"]),
         new("sites.read", "Read your Bunny Sites",
             "Read the binding's Bunny Sites: their storage zones, pull zones, deploys and files. A human session sees " +
-            "every site. Zone passwords and pull zone secrets are never shown."),
+            "every site. Zone passwords and pull zone secrets are never shown.",
+            ["PullZone.Read", "StorageZone.Read"]),
         new("sites.deploy", "Deploy your Bunny Sites",
             "Upload and delete files of the binding's Bunny Sites, publish a deploy (edge rules, cache settings, not-found " +
-            "page) and purge the cache. This changes what the site serves."),
+            "page) and purge the cache. This changes what the site serves.",
+            ["PullZone.Read", "PullZone.Update", "PullZone.Purge", "StorageZone.Read", "StorageZone.Update"]),
         new("sites.manage", "Create and delete your Bunny Sites",
-            "Create and delete the binding's Bunny Sites, with their storage zone, pull zone and files, e.g. per-PR previews."),
+            "Create and delete the binding's Bunny Sites, with their storage zone, pull zone and files, e.g. per-PR previews.",
+            ["PullZone.Read", "PullZone.Create", "PullZone.Update", "PullZone.Delete", "StorageZone.Read", "StorageZone.Create", "StorageZone.Delete"]),
         new("mc.read", "Read container apps",
             "List every Magic Containers app on the account and read its configuration, containers, status, regions " +
-            "and the account's container registries. Environment variable values and registry password fragments are redacted."),
+            "and the account's container registries. Environment variable values and registry password fragments are redacted.",
+            ["MagicContainers.Read"]),
         new("mc.deploy", "Deploy container apps",
             "Change the image of any container of any Magic Containers app on the account, deploy and restart apps. " +
-            "This runs new code with the app's existing secrets."),
+            "This runs new code with the app's existing secrets.",
+            ["MagicContainers.Read", "MagicContainers.Update"]),
         new("mc.env", "Set container environment variables",
             "Replace the environment variables of any container on the account. Current values are never shown, but " +
-            "they can be overwritten or removed, and the new values reach the running code."),
+            "they can be overwritten or removed, and the new values reach the running code.",
+            ["MagicContainers.Read", "MagicContainers.Update"]),
         new("mc.manage", "Create, replace and delete container apps",
             "Create Magic Containers apps, replace the whole configuration of any app on the account (containers, " +
             "images, environment variables, endpoints, scaling, regions), and delete any app with its containers, " +
-            "e.g. preview deployments. Current environment values are never shown."),
+            "e.g. preview deployments. Current environment values are never shown.",
+            ["MagicContainers.Read", "MagicContainers.Create", "MagicContainers.Update", "MagicContainers.Delete", "PullZone.Read", "PullZone.Delete"]),
         new("db.read", "Read databases",
-            "List every Bunny Database database on the account and read its details, the account's limits and the available regions."),
+            "List every Bunny Database database on the account and read its details, the account's limits and the available regions.",
+            ["Database.Read"]),
         new("db.token", "Create database tokens",
-            "Create full-access tokens for any Bunny Database database on the account. A token gives direct access to that database's data."),
+            "Create full-access tokens for any Bunny Database database on the account. A token gives direct access to that database's data.",
+            ["Database.Read", "Database.Update"]),
     ];
 
     public IReadOnlyList<BunnyOperation> GetAll() => All;

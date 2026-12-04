@@ -4,8 +4,10 @@
 
 An open source project by [**Nordray**](https://nordray.eu) and [**Activout**](https://activout.se).
 
-bunny.net has one all-powerful account API key and no OIDC or scoped keys. Put it in a CI secret and every workflow,
-and anyone who can edit one, controls your whole account. White Rabbit keeps the key on its server. GitHub Actions and
+bunny.net has no OIDC. Put an API key in a CI secret and every workflow, and anyone who can edit one, holds it for as
+long as it lives. bunny.net's scoped API keys limit a key to products and resource IDs, but not to a site by name, a
+preview per pull request or the fields a deploy may change, and they still return zone passwords. White Rabbit keeps a
+scoped key on its server. GitHub Actions and
 Forgejo Actions jobs sign in with their own OIDC token and get a five-minute credential that can do only what you
 allowed that workflow, for example `mc.read` + `mc.deploy` and nothing else.
 
@@ -36,8 +38,15 @@ rabbit skill install    # rerun after upgrading rabbit
 ```sh
 rabbit env add prod https://whiterabbit.example.com   # your White Rabbit server
 rabbit auth login                                      # browser + emailed one-time code
-rabbit admin key set                                   # hidden prompt; never shown again
+rabbit admin key set                                   # hidden prompt for your account API key (or BUNNYNET_API_KEY)
 ```
+
+`rabbit admin key set` never sends your account API key to White Rabbit. It uses it on your machine to create a bunny.net
+scoped API key with only the permissions White Rabbit's capabilities need (pull zones, storage zones, Magic Containers
+apps and databases: no DNS, Shield, Edge Scripts, Stream, billing or key management) and stores that. Add
+`--expiry 90d` (or `1y`, or a date; the default is `never`) and `--allow-ip` with your server's outgoing address to
+limit it further. Run it again to replace the key; the old one is deleted at bunny.net. `rabbit auth whoami` shows the
+key and its expiry, and warns two weeks before it expires. An expired or deleted key gives `401 bunny_key_rejected`.
 
 **4. Try a workflow's commands through rabbit.** Everything after `--` goes to `bunny` unchanged, limited to the
 capabilities you name, as a CI job would be:
@@ -89,7 +98,10 @@ Account-wide settings (DNS, other pull zones, Shield, logs) stay with your own `
 - **Magic Containers apps are scoped by name.** `mc.deploy`, `mc.env` and `mc.manage` in a binding need `--app NAME`,
   or `--app-prefix` for pull requests; `mc.read` alone may read every app.
 - **`account.read` shows a CI job only the account's `Id` and `AccountId`**, not the owner's contact or billing
-  details.
+  details. bunny.net's `/user` refuses scoped keys, so White Rabbit answers it itself with the ids `rabbit admin key set`
+  read.
+- **bunny.net refuses three `db.read` calls to scoped keys** (database config, limits and live status), even with every
+  `Database` permission. Listing and reading databases and `db.token` work.
 - **`db.token` can issue a token for any database.** Scoping databases by name, and creating and deleting them for
   pull requests, is planned.
 - **`sites.*` reach only the sites a binding names** (`--site`), or one preview site per pull request
@@ -113,8 +125,9 @@ image. Bindings and workflow steps: [preview sites](docs/migrating.md#bunny-site
 
 ## Why you can trust it
 
-- **Your key never leaves the server.** It is stored encrypted, injected into requests to `api.bunny.net`, and never
-  returned or logged.
+- **Your account key never leaves your machine.** White Rabbit holds only a scoped key without DNS, Shield, scripts,
+  Stream, billing or key management. It is stored encrypted, injected into requests to `api.bunny.net`, and never
+  returned or logged. Account keys and scoped keys with "Grant all permissions" are refused.
 - **Deny by default.** Unknown operations get 404, missing capabilities 403.
 - **Exact matching for CI.** A job gets in only if issuer, repository, workflow and event match a binding you created.
   Pull request jobs get in only through a pull request binding, which reaches just their own preview site or app.

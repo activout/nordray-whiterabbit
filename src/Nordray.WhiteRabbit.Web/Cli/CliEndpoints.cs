@@ -9,6 +9,7 @@ using Nordray.WhiteRabbit.Core.Models;
 using Nordray.WhiteRabbit.Core.Sites;
 using Nordray.WhiteRabbit.Infrastructure.Database;
 using Nordray.WhiteRabbit.Web.Proxy;
+using Yarp.ReverseProxy.Forwarder;
 
 namespace Nordray.WhiteRabbit.Web.Cli;
 
@@ -68,7 +69,7 @@ public static class CliEndpoints
             FederationAudience = federation.Value.Issuers.Count > 0 ? federation.Value.Audience : "",
             Capabilities = registry.GetCapabilities()
                 .OrderBy(c => c.Name, StringComparer.Ordinal)
-                .Select(c => new { c.Name, c.Title, c.Description }),
+                .Select(c => new { c.Name, c.Title, c.Description, c.BunnyPermissions }),
         }, Json);
 
     // ---------------------------------------------------------------- exchange
@@ -433,11 +434,23 @@ public static class CliEndpoints
 
     // ---------------------------------------------------------------- admin: Bunny API key
 
-    public sealed record BunnyKeyRequest(string? ApiKey);
+    /// <summary>
+    /// A scoped bunny.net key that rabbit created from the account key: the key, its id at bunny.net, its expiry (null:
+    /// never) and the account's ids from <c>/user</c>, read with the account key because <c>/user</c> refuses scoped keys.
+    /// </summary>
+    public sealed record BunnyKeyRequest(string? ApiKey, string? KeyId, DateTime? ExpiresUtc, string? BunnyUserId, string? BunnyAccountId);
 
-    /// <summary>Stores the owner's bunny.net API key, protected with the database key ring. Never echoed or audited.</summary>
+    /// <summary>bunny.net's scoped API keys start with this; an account API key does not.</summary>
+    public const string ScopedKeyPrefix = "bnyscpd_";
+
+    /// <summary>
+    /// Stores the owner's scoped bunny.net key, protected with the database key ring. Never echoed or audited. An
+    /// account API key is refused, and so is a scoped key with "Grant all permissions" (it can list scoped keys, which
+    /// only the account key and such keys can): either would give White Rabbit the whole account.
+    /// </summary>
     private static async Task<IResult> SetBunnyKey(
-        HttpContext ctx, IUserRepository users, IDataProtectionProvider dataProtection, CliPrincipalResolver resolver, SecurityAudit audit)
+        HttpContext ctx, IUserRepository users, IDataProtectionProvider dataProtection, CliPrincipalResolver resolver, SecurityAudit audit,
+        IForwarderHttpClientFactory clients)
     {
         var (principal, denied) = await ResolveAsync(ctx, resolver, audit, "admin.bunny_key.set", DateTime.UtcNow);
         if (principal is null) return denied!;
@@ -445,11 +458,48 @@ public static class CliEndpoints
         if (invalid is not null) return invalid;
         var apiKey = request?.ApiKey?.Trim();
         if (string.IsNullOrEmpty(apiKey) || apiKey.Length > 256 || apiKey.Any(char.IsWhiteSpace))
-            return Error(StatusCodes.Status400BadRequest, "invalid_request", "api_key must be a bunny.net API key");
+            return Error(StatusCodes.Status400BadRequest, "invalid_request", "api_key must be a bunny.net scoped API key");
+        if (!apiKey.StartsWith(ScopedKeyPrefix, StringComparison.Ordinal))
+            return Error(StatusCodes.Status400BadRequest, "account_key_not_accepted",
+                "store a scoped API key: rabbit admin key set creates one from the account key");
+        if (!IsId(request!.KeyId) || !IsId(request.BunnyUserId) || !IsId(request.BunnyAccountId))
+            return Error(StatusCodes.Status400BadRequest, "invalid_request", "key_id, bunny_user_id and bunny_account_id are required");
 
-        await users.UpdateBunnyApiKeyAsync(principal.Owner.Id, dataProtection.CreateProtector(BunnyProxyGate.KeyPurpose).Protect(apiKey));
+        var tooBroad = await CanListScopedKeysAsync(clients, apiKey, ctx.RequestAborted);
+        if (tooBroad is null)
+            return Error(StatusCodes.Status502BadGateway, "bunny_unreachable", "could not check the key with bunny.net");
+        if (tooBroad.Value)
+        {
+            await audit.RecordAsync(principal.Describe("admin.bunny_key.set", SecurityEvent.Denied) with { Reason = "scoped_key_grants_all", HttpStatus = 400 });
+            return Error(StatusCodes.Status400BadRequest, "scoped_key_grants_all",
+                "the key has \"Grant all permissions and resources\": give it only the permissions White Rabbit needs");
+        }
+
+        var expires = request.ExpiresUtc?.ToUniversalTime();
+        await users.UpdateBunnyKeyAsync(principal.Owner.Id, dataProtection.CreateProtector(BunnyProxyGate.KeyPurpose).Protect(apiKey),
+            request.KeyId, expires, request.BunnyUserId, request.BunnyAccountId);
         await audit.RecordAsync(principal.Describe("admin.bunny_key.set", SecurityEvent.Allowed) with { HttpStatus = 204 });
         return Results.NoContent();
+    }
+
+    private static bool IsId(string? id) => id is { Length: > 0 and <= 64 } && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>True when the key can list scoped keys (account key or "Grant all"), false when bunny refuses, null when unknown.</summary>
+    private static async Task<bool?> CanListScopedKeysAsync(IForwarderHttpClientFactory clients, string apiKey, CancellationToken ct)
+    {
+        var client = clients.CreateClient(new ForwarderHttpClientContext { ClusterId = "bunny" });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.bunny.net/apikey/scoped?perPage=1");
+        request.Headers.TryAddWithoutValidation("AccessKey", apiKey);
+        try
+        {
+            using var response = await client.SendAsync(request, ct);
+            if (response.IsSuccessStatusCode) return true;
+            return response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? false : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
     }
 
     private static async Task<IResult> RemoveBunnyKey(
@@ -507,6 +557,10 @@ public static class CliEndpoints
         Apps = p.Apps?.Apps.Order(StringComparer.Ordinal),
         SessionExpiresAt = p.Session.ExpiresUtc,
         HasBunnyKey = !string.IsNullOrEmpty(p.Owner.BunnyApiKey),
+        // "scoped" or "account" (stored before scoped keys; replace it with rabbit admin key set), null without a key.
+        BunnyKey = string.IsNullOrEmpty(p.Owner.BunnyApiKey) ? null : p.Owner.BunnyKeyId is null ? "account" : "scoped",
+        BunnyKeyId = p.Session.PrincipalType == PrincipalTypes.Human ? p.Owner.BunnyKeyId : null,
+        BunnyKeyExpiresAt = p.Owner.BunnyKeyExpiresUtc,
     };
 
     private static object DescribeBinding(WorkloadBinding b) => new
