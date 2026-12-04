@@ -111,6 +111,40 @@ public class BindingRulesTests
             GitHubIdentity() with { Ref = "refs/pull/1/merge", WorkflowRef = "acme/app/.github/workflows/deploy.yml@refs/pull/1/merge" }, [AnyRefBinding()]).DenialReason);
     }
 
+    private static WorkloadIdentity AtRef(string reference) =>
+        GitHubIdentity() with { Ref = reference, WorkflowRef = "acme/app/.github/workflows/deploy.yml@" + reference };
+
+    [Theory]
+    [InlineData("refs/tags/v1.2.3", true)]
+    [InlineData("refs/tags/v", true)]
+    [InlineData("refs/tags/release-1", false)]
+    [InlineData("refs/heads/v1", false)]
+    [InlineData("refs/heads/main", false)]
+    public void RefPrefix_MatchesOnlyRefsThatStartWithIt(string reference, bool matches) =>
+        Assert.Equal(matches, BindingRules.Match(AtRef(reference), [AnyRefBinding() with { RefPrefix = "refs/tags/v" }]).Binding is not null);
+
+    [Fact]
+    public void RefPrefix_StillNeedsTheWorkflowFromTheSameRef() =>
+        Assert.Equal("workflow_ref_mismatch", BindingRules.Match(
+            GitHubIdentity() with { Ref = "refs/tags/v1", WorkflowRef = "acme/app/.github/workflows/deploy.yml@refs/heads/main" },
+            [AnyRefBinding() with { RefPrefix = "refs/tags/v" }]).DenialReason);
+
+    [Theory]
+    [InlineData("refs/tags/v", true)]
+    [InlineData("refs/tags/", true)]
+    [InlineData("refs/heads/release/", true)]
+    [InlineData("refs/tags/v*", false)]
+    [InlineData("refs/tags/v?", false)]
+    [InlineData("refs/tags", false)]
+    [InlineData("refs/pull/", false)]
+    [InlineData("v", false)]
+    public void Validate_RefPrefix(string prefix, bool valid) =>
+        Assert.Equal(valid, BindingRules.Validate(AnyRefBinding() with { RefPrefix = prefix }, IssuerKind.GitHub, Known).Count == 0);
+
+    [Fact]
+    public void Validate_RefPrefixCannotBeCombinedWithAnExactRef() =>
+        Assert.NotEmpty(BindingRules.Validate(GitHubBinding() with { RefPrefix = "refs/heads/" }, IssuerKind.GitHub, Known));
+
     [Fact]
     public void Validate_AcceptsABindingWithoutRef_OnlyWithAWorkflowPathWithoutRef()
     {

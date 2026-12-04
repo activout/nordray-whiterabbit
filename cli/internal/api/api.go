@@ -120,6 +120,7 @@ type Binding struct {
 	RepositoryId      string    `json:"repository_id,omitempty"`
 	RepositoryOwnerId string    `json:"repository_owner_id,omitempty"`
 	Ref               string    `json:"ref"`
+	RefPrefix         string    `json:"ref_prefix,omitempty"`
 	WorkflowRef       string    `json:"workflow_ref"`
 	JobWorkflowRef    string    `json:"job_workflow_ref,omitempty"`
 	Environment       string    `json:"environment,omitempty"`

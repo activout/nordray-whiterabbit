@@ -323,7 +323,8 @@ public static class CliEndpoints
         string[]? Sites = null,
         string? SitePrefix = null,
         string[]? Apps = null,
-        string? AppPrefix = null);
+        string? AppPrefix = null,
+        string? RefPrefix = null);
 
     private static async Task<IResult> ListBindings(
         HttpContext ctx, IWorkloadBindingDao bindings, CliPrincipalResolver resolver, SecurityAudit audit)
@@ -359,6 +360,7 @@ public static class CliEndpoints
             RepositoryId = Blank(request.RepositoryId),
             RepositoryOwnerId = Blank(request.RepositoryOwnerId),
             Ref = request.Ref?.Trim() ?? "",
+            RefPrefix = Blank(request.RefPrefix),
             WorkflowRef = request.WorkflowRef?.Trim() ?? "",
             JobWorkflowRef = Blank(request.JobWorkflowRef),
             Environment = Blank(request.Environment),
@@ -571,6 +573,7 @@ public static class CliEndpoints
         b.RepositoryId,
         b.RepositoryOwnerId,
         b.Ref,
+        b.RefPrefix,
         b.WorkflowRef,
         b.JobWorkflowRef,
         b.Environment,

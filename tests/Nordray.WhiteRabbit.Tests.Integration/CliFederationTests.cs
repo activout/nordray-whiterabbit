@@ -63,7 +63,8 @@ public abstract class CliFederationTests : IAsyncLifetime
     protected sealed record BindingBody(
         string Issuer, string Repository, string? RepositoryId, string Ref, string WorkflowRef,
         string? Environment = null, string[]? Events = null, string[]? Capabilities = null,
-        string[]? Sites = null, string? SitePrefix = null, string[]? Apps = null, string? AppPrefix = null);
+        string[]? Sites = null, string? SitePrefix = null, string[]? Apps = null, string? AppPrefix = null,
+        string? RefPrefix = null);
 
     protected static BindingBody GitHubBinding(string? environment = null) => new(
         "github", "activout/rabbit-ci-test", "123456", "refs/heads/main",
@@ -152,6 +153,7 @@ public abstract class CliFederationTests : IAsyncLifetime
             repository = body.Repository,
             repository_id = body.RepositoryId,
             @ref = body.Ref,
+            ref_prefix = body.RefPrefix,
             workflow_ref = body.WorkflowRef,
             environment = body.Environment,
             events = body.Events,
@@ -505,6 +507,21 @@ public class CliFederationForgejoWorkloadTests : CliFederationTests
 
         var response = await ProxyAsync(await CredentialAsync(session), "/proxy/api.bunny.net/statistics");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Forgejo_RefPrefixBinding_AcceptsOnlyMatchingTags()
+    {
+        var human = await HumanSessionAsync();
+        var (status, created) = await CreateBindingAsync(human, ForgejoBinding() with
+        {
+            Ref = "", RefPrefix = "refs/tags/v", WorkflowRef = "activout/rabbit-ci-test/.forgejo/workflows/rabbit.yml",
+        });
+        Assert.Equal(HttpStatusCode.Created, status);
+        Assert.Equal("refs/tags/v", created.GetProperty("ref_prefix").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await ExchangeAsync(ForgejoToken(IdentityTokens.ForgejoClaims(@ref: "refs/tags/v1.2.3")))).Status);
+        await AssertExchangeDenied(ForgejoToken(IdentityTokens.ForgejoClaims(@ref: "refs/heads/main")), "no_matching_binding");
     }
 
     [Theory]

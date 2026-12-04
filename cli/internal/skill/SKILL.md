@@ -150,7 +150,8 @@ Things that trip up a move (`docs/migrating.md` in the repository has the full r
   `rabbit -- db migrations apply --force` without `--token` mints its own 30-minute token.
 - **The workflow path.** `--workflow` is the path the forge runs: Codebahn and other Forgejo servers run
   `.github/workflows/` when there is no `.forgejo/workflows/`.
-- **Tags.** A deploy on `v*` tags needs a binding without `--ref`; the repository's tag protection then decides.
+- **Tags.** A deploy on `v*` tags needs a binding with `--ref-prefix refs/tags/v` instead of `--ref`; the repository's
+  tag protection then decides who may push such a tag.
 
 ## Bindings
 
@@ -178,7 +179,9 @@ rabbit admin bindings rm 3
 - `--issuer` is a trusted issuer name configured on the server (e.g. `github`, `codebahn`).
 - `--ref` is optional and exact (`refs/heads/…` or `refs/tags/…`).
   - With it, only that branch or tag matches.
-  - Without it, the workflow matches from any branch or tag, e.g. for release tags.
+  - Without it, the workflow matches from any branch or tag.
+  - `--ref-prefix PREFIX` instead of `--ref`: only refs that start with it, e.g. `refs/tags/v` for release tags. No
+    wildcards: `refs/tags/v`, not `refs/tags/v*`. Prefer it to no ref at all.
   - **Before leaving it out**, ask the user how the repository protects the refs that can run the workflow: who may
     push branches and tags, rulesets, or on GitHub a protected environment (add `--environment`). Anyone who can push
     any branch can otherwise change the workflow there and use the binding.
