@@ -26,6 +26,10 @@ BunnyCLI must be installed separately (`npm i -g @bunny.net/cli`, or its install
 On Windows, rabbit runs the native `bunny.exe` that npm installs next to its `bunny.cmd` launcher, never the launcher through `cmd.exe`; set `RABBIT_BUNNY` to `bunny.exe` if it is elsewhere.
 Tested with BunnyCLI 0.22.0.
 
+In GitHub Actions or Forgejo Actions, use the action [`activout/setup-whiterabbit`](https://github.com/activout/setup-whiterabbit)
+instead: each tag installs that rabbit release and the BunnyCLI version it was tested with (`BUNNY_CLI_VERSION` in
+[`action/action.yml`](../action/action.yml), the one place to change it).
+
 ## How it works
 
 1. **Authenticate.**

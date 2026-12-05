@@ -944,27 +944,27 @@ func describeRef(b *api.Binding) string {
 	return "(any ref)"
 }
 
-// workflowSnippet is what a job matching binding b needs: an OIDC token, RABBIT_SERVER and a pinned rabbit.
+// workflowSnippet is what a job matching binding b needs: an OIDC token, and the setup-whiterabbit action of this
+// release, which installs rabbit with its tested BunnyCLI and sets RABBIT_SERVER.
 // A binding with a repository ID is GitHub's (it requires one); without, Forgejo's.
 func workflowSnippet(b *api.Binding, server string) string {
 	oidc := "permissions:\n  contents: read\n  id-token: write\n\njobs:\n  bunny:\n"
+	action := "activout/setup-whiterabbit"
 	if b.RepositoryId == "" {
 		oidc = "jobs:\n  bunny:\n    enable-openid-connect: true   # Forgejo ignores GitHub-style permissions\n"
+		action = "https://github.com/" + action // Forgejo resolves short names on its own actions server
 	}
 	if b.Environment != "" {
 		oidc += "    environment: " + b.Environment + "\n"
 	}
-	install := "https://raw.githubusercontent.com/activout/nordray-whiterabbit/main/scripts/install-rabbit.sh | sh"
+	tag := "v0"
 	if Version != "dev" {
-		tag := "v" + strings.TrimPrefix(Version, "v") // release tags are v0.5.4; Version may be 0.5.4
-		install = "https://raw.githubusercontent.com/activout/nordray-whiterabbit/" + tag + "/scripts/install-rabbit.sh | sh -s -- " + tag
+		tag = "v" + strings.TrimPrefix(Version, "v") // release tags are v0.5.4; Version may be 0.5.4
 	}
 	return "\nIn " + strings.TrimSuffix(b.WorkflowRef, "@"+b.Ref) + ":\n\n" + oidc +
-		"    env:\n      RABBIT_SERVER: " + server + "\n" +
-		"    steps:\n      - run: |\n" +
-		"          npm install -g @bunny.net/cli@0.22.0\n" +
-		"          curl -fsSL " + install + "\n" +
-		"          echo \"$HOME/.local/bin\" >> \"$GITHUB_PATH\"\n" +
+		"    steps:\n" +
+		"      - uses: " + action + "@" + tag + "\n" +
+		"        with:\n          server: " + server + "\n" +
 		"      - run: rabbit -- <bunny arguments>   # instead of bunny with BUNNYNET_API_KEY\n"
 }
 

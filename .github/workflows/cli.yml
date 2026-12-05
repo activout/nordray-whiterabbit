@@ -40,3 +40,41 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: cli/dist/*
+
+  # Publishes action/ to github.com/activout/setup-whiterabbit (a GitHub Marketplace action must have a repository of
+  # its own, without workflows), pinned to this release and the BunnyCLI version in action/action.yml.
+  action:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+      - name: Pin the action to this release
+        run: sed -i "s/^\( *RABBIT_VERSION:\).*/\1 $GITHUB_REF_NAME/" src/action/action.yml
+      - name: Install with the action
+        uses: ./src/action
+      - name: Check the installed pair
+        run: |
+          rabbit --version | grep -F "rabbit ${GITHUB_REF_NAME#v} "
+          bunny --version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: activout/setup-whiterabbit
+          ssh-key: ${{ secrets.SETUP_WHITERABBIT_DEPLOY_KEY }}
+          path: out
+      - name: Publish and tag
+        working-directory: out
+        run: |
+          cp ../src/action/action.yml ../src/action/README.md ../src/action/LICENSE .
+          sed -i "s/setup-whiterabbit@v[0-9][0-9.]*/setup-whiterabbit@$GITHUB_REF_NAME/" README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "rabbit $GITHUB_REF_NAME" -m "From $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA"
+          git tag "$GITHUB_REF_NAME"
+          git push origin HEAD "refs/tags/$GITHUB_REF_NAME"
+          case "$GITHUB_REF_NAME" in
+            *-*) ;; # a pre-release does not move the major tag
+            *) major="${GITHUB_REF_NAME%%.*}"; git tag -f "$major"; git push -f origin "refs/tags/$major" ;;
+          esac

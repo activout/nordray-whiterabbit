@@ -1,0 +1,30 @@
+# Source of github.com/activout/setup-whiterabbit. The rabbit CLI release job (.github/workflows/cli.yml) sets
+# RABBIT_VERSION to the release tag and publishes this directory there; edit it here, never in that repository.
+name: Setup Nordray White Rabbit
+description: Install rabbit and the BunnyCLI version it was tested with, to run bunny.net commands from CI without an API key.
+author: Activout AB
+branding:
+  icon: key
+  color: gray-dark
+
+inputs:
+  server:
+    description: White Rabbit server URL, exported as RABBIT_SERVER. Leave empty if the job sets RABBIT_SERVER itself.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install BunnyCLI and rabbit
+      shell: sh
+      env:
+        RABBIT_VERSION: v0.6.0
+        BUNNY_CLI_VERSION: 0.22.0 # the version this rabbit release is tested with
+        INPUT_SERVER: ${{ inputs.server }}
+      run: |
+        set -eu
+        npm install -g "@bunny.net/cli@$BUNNY_CLI_VERSION"
+        curl -fsSL "https://raw.githubusercontent.com/activout/nordray-whiterabbit/$RABBIT_VERSION/scripts/install-rabbit.sh" | sh -s -- "$RABBIT_VERSION"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        if [ -n "$INPUT_SERVER" ]; then echo "RABBIT_SERVER=$INPUT_SERVER" >> "$GITHUB_ENV"; fi
