@@ -95,8 +95,9 @@ rabbit admin bindings rm 3
 rabbit admin audit --since 7d --binding 3   # what that workflow did, oldest first; --json for everything
 ```
 
-Leave out `--ref` to accept the workflow from any branch or tag (e.g. release tags). Then protect the refs that can
-run it in the repository: who may push them, rulesets, or a protected GitHub environment (`--environment`).
+Leave out `--ref` to accept the workflow from any branch or tag, or use `--ref-prefix refs/tags/v` instead to accept
+only refs that start with it (e.g. release tags `v1.2.3`). Then protect the refs that can run it in the repository: who
+may push them, rulesets (tag protection for `v*`), or a protected GitHub environment (`--environment`).
 
 `bindings add` prints the lines the bound workflow needs (OIDC permission, `RABBIT_SERVER`, installing BunnyCLI and this
 rabbit version). See [`examples/ci`](../examples/ci) for complete workflows.

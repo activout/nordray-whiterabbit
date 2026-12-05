@@ -6,9 +6,9 @@ namespace Nordray.WhiteRabbit.Infrastructure.Database;
 public interface IWorkloadBindingDao
 {
     [SqlQuery("""
-        INSERT INTO WorkloadBindings (OwnerUserId, Issuer, Repository, RepositoryId, RepositoryOwnerId, Ref, WorkflowRef,
+        INSERT INTO WorkloadBindings (OwnerUserId, Issuer, Repository, RepositoryId, RepositoryOwnerId, Ref, RefPrefix, WorkflowRef,
                                       JobWorkflowRef, Environment, EventNames, Capabilities, Sites, SitePrefix, Apps, AppPrefix, Description, CreatedUtc)
-        VALUES (@OwnerUserId, @Issuer, @Repository, @RepositoryId, @RepositoryOwnerId, @Ref, @WorkflowRef,
+        VALUES (@OwnerUserId, @Issuer, @Repository, @RepositoryId, @RepositoryOwnerId, @Ref, @RefPrefix, @WorkflowRef,
                 @JobWorkflowRef, @Environment, @EventNames, @Capabilities, @Sites, @SitePrefix, @Apps, @AppPrefix, @Description, @CreatedUtc)
         RETURNING Id
         """)]

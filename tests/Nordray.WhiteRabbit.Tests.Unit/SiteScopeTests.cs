@@ -207,6 +207,7 @@ public class PullRequestBindingTests
     [InlineData("events")]
     [InlineData("capability")]
     [InlineData("ref")]
+    [InlineData("ref prefix")]
     [InlineData("sites")]
     [InlineData("prefix")]
     public void PullRequestBinding_StaysNarrow(string variant)
@@ -216,6 +217,7 @@ public class PullRequestBindingTests
             "events" => Preview() with { EventNames = "pull_request push" },
             "capability" => Preview() with { Capabilities = "sites.deploy statistics.read" },
             "ref" => Preview() with { Ref = "refs/heads/main", WorkflowRef = "acme/site/.github/workflows/deploy-preview.yml@refs/heads/main" },
+            "ref prefix" => Preview() with { RefPrefix = "refs/heads/" },
             "sites" => Preview() with { Sites = "site" },
             "prefix" => Preview() with { SitePrefix = "Site_PR" },
             _ => throw new ArgumentException(variant),

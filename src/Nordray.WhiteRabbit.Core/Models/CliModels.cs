@@ -17,8 +17,10 @@ public sealed record WorkloadBinding
     public string Repository { get; init; } = "";
     public string? RepositoryId { get; init; }
     public string? RepositoryOwnerId { get; init; }
-    /// <summary>Exact branch or tag, or empty for any ref.</summary>
+    /// <summary>Exact branch or tag, or empty for any ref (narrowed by <see cref="RefPrefix"/> when set).</summary>
     public string Ref { get; init; } = "";
+    /// <summary>With an empty Ref: only refs that start with this, e.g. <c>refs/tags/v</c>. Null for any ref.</summary>
+    public string? RefPrefix { get; init; }
     /// <summary><c>&lt;repository&gt;/&lt;path&gt;@&lt;ref&gt;</c>, or <c>&lt;repository&gt;/&lt;path&gt;</c> when Ref is empty.</summary>
     public string WorkflowRef { get; init; } = "";
     public string? JobWorkflowRef { get; init; }

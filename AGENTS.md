@@ -145,7 +145,7 @@ White Rabbit uses capability-based authorisation. There is no policy engine and 
 
 **Apps (`AppScope`, `AppResource` on each `/mc/apps…` operation).** A binding may name apps (`--app`); its `mc.*` then reach only those, and `mc.deploy`, `mc.env` and `mc.manage` need apps (`--app`) or an app prefix; `mc.read` alone may stay account-wide. An app addressed by ID is read upstream and must be named in the scope (404 otherwise), a create or replace must name one of them, and the app list is filtered. `mc.manage` also grants one pull zone operation (`AppCapability`): deleting the CDN pull zone Bunny made for an app's endpoint, found through the pull zone's `MagicContainersAppId`, while that app exists and is in scope.
 
-**Pull request bindings** (`--site-prefix example-site-pr-` and/or `--app-prefix example-app-pr-`) are the only bindings that accept `pull_request`, and nothing else: no ref, exactly the `pull_request` event, only `sites.*` with a site prefix and `mc.*` with an app prefix. The session's one site and/or one app is `<prefix><PR number>`, taken from the token's ref (`refs/pull/N/head` on Forgejo, `/merge` on GitHub). Fork PRs get no OIDC token from GitHub or Forgejo. A PR job may have changed its own workflow, so it must never reach anything but its own preview site.
+**Pull request bindings** (`--site-prefix example-site-pr-` and/or `--app-prefix example-app-pr-`) are the only bindings that accept `pull_request`, and nothing else: no ref, exactly the `pull_request` event, no ref prefix, only `sites.*` with a site prefix and `mc.*` with an app prefix. The session's one site and/or one app is `<prefix><PR number>`, taken from the token's ref (`refs/pull/N/head` on Forgejo, `/merge` on GitHub). Fork PRs get no OIDC token from GitHub or Forgejo. A PR job may have changed its own workflow, so it must never reach anything but its own preview site.
 
 **Deny by default.** If a route is not in the registry, return `404 Not Found`. If a route is in the registry but the client lacks the required capability, return `403 Forbidden`.
 
@@ -213,7 +213,7 @@ Requirements:
 `FriendlyName`, `Xml` (AES-256-GCM encrypted with `DataProtection:EncryptionKey`), `CreatedUtc`
 
 ### WorkloadBindings
-`Id`, `OwnerUserId`, `Issuer`, `Repository`, `RepositoryId`, `RepositoryOwnerId`, `Ref`, `WorkflowRef`, `JobWorkflowRef`, `Environment`, `EventNames`, `Capabilities`, `Sites`, `SitePrefix`, `Apps`, `AppPrefix`, `Description`, `CreatedUtc`, `RevokedUtc`
+`Id`, `OwnerUserId`, `Issuer`, `Repository`, `RepositoryId`, `RepositoryOwnerId`, `Ref`, `RefPrefix`, `WorkflowRef`, `JobWorkflowRef`, `Environment`, `EventNames`, `Capabilities`, `Sites`, `SitePrefix`, `Apps`, `AppPrefix`, `Description`, `CreatedUtc`, `RevokedUtc`
 
 ### CliLoginCodes
 `Id`, `CodeHash`, `CodeChallenge`, `UserId`, `CreatedUtc`, `ExpiresUtc`, `ConsumedUtc`

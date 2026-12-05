@@ -5,7 +5,8 @@ namespace Nordray.WhiteRabbit.Core.Federation;
 
 /// <summary>
 /// Which CI identities a workload binding accepts. Every compared value must match exactly; there are no patterns.
-/// A binding without a ref accepts any branch or tag. Its workflow is then <c>&lt;repository&gt;/&lt;path&gt;</c>, and the
+/// A binding without a ref accepts any branch or tag, or with a <see cref="WorkloadBinding.RefPrefix"/> only those that
+/// start with it (e.g. <c>refs/tags/v</c>). Its workflow is then <c>&lt;repository&gt;/&lt;path&gt;</c>, and the
 /// repository's own protections (who may push which refs, GitHub environments) decide which refs are trusted.
 /// <para>
 /// A pull request binding (<see cref="WorkloadBinding.SitePrefix"/> and/or <see cref="WorkloadBinding.AppPrefix"/>) is
@@ -102,6 +103,7 @@ public static class BindingRules
         // CheckIdentity has made sure the identity's workflow_ref ends with "@" + its ref.
         var workflowRef = b.Ref.Length == 0 ? b.WorkflowRef + "@" + id.Ref : b.WorkflowRef;
         if (b.Ref.Length > 0 && !string.Equals(b.Ref, id.Ref, StringComparison.Ordinal)) return false;
+        if (b.RefPrefix is not null && id.Ref?.StartsWith(b.RefPrefix, StringComparison.Ordinal) != true) return false;
         if (!string.Equals(workflowRef, id.WorkflowRef, StringComparison.Ordinal)) return false;
         if (!NameList.Parse(b.EventNames).Contains(id.EventName!)) return false;
         // Pull requests only for pull request bindings, and pull request bindings only for pull requests.
@@ -147,6 +149,12 @@ public static class BindingRules
         var errors = new List<string>();
         if (!IsRepositoryName(b.Repository)) errors.Add("repository must be owner/name");
         if (b.Ref.Length > 0 && !IsBranchOrTag(b.Ref)) errors.Add("ref must start with refs/heads/ or refs/tags/, or be empty for any ref");
+        if (b.RefPrefix is not null)
+        {
+            if (b.Ref.Length > 0) errors.Add("ref and ref_prefix cannot both be set");
+            if (!IsRefPrefix(b.RefPrefix))
+                errors.Add("ref_prefix must be refs/heads/ or refs/tags/, optionally followed by the start of a name, e.g. refs/tags/v (no wildcards)");
+        }
         var workflowPath = b.Ref.Length > 0 && b.WorkflowRef.EndsWith("@" + b.Ref, StringComparison.Ordinal)
             ? b.WorkflowRef[..^(b.Ref.Length + 1)]
             : b.WorkflowRef;
@@ -176,7 +184,7 @@ public static class BindingRules
         {
             const string what = "a pull request binding (site_prefix, app_prefix)";
             if (sites.Count > 0 || apps.Count > 0) errors.Add($"{what} cannot also name sites or apps");
-            if (b.Ref.Length > 0) errors.Add($"{what} has no ref: pull request refs differ per PR");
+            if (b.Ref.Length > 0 || b.RefPrefix is not null) errors.Add($"{what} has no ref or ref_prefix: pull request refs differ per PR");
             if (events.Count != 1 || !events.Contains(PullRequestEvent))
                 errors.Add($"{what} accepts exactly the pull_request event");
             foreach (var c in capabilities)
@@ -219,6 +227,11 @@ public static class BindingRules
         reference is not null
         && ((reference.StartsWith("refs/heads/", StringComparison.Ordinal) && reference.Length > "refs/heads/".Length)
             || (reference.StartsWith("refs/tags/", StringComparison.Ordinal) && reference.Length > "refs/tags/".Length));
+
+    // Git ref names never contain '*', '?', '[', spaces or control characters, so a prefix with one could never match.
+    private static bool IsRefPrefix(string prefix) =>
+        (prefix.StartsWith("refs/heads/", StringComparison.Ordinal) || prefix.StartsWith("refs/tags/", StringComparison.Ordinal))
+        && !prefix.Any(c => c is '*' or '?' or '[' or '\\' or '~' or '^' or ':' || char.IsWhiteSpace(c) || char.IsControl(c));
 
     private static bool IsRepositoryName(string? name)
     {

@@ -115,7 +115,8 @@ even when it is null or empty.
     `workflow_ref`, whose `@ref` must equal the ref.
   - The ref is optional. A binding without one accepts the workflow from any branch or tag, so the repository's own
     protections decide which refs are trusted: who may push which branches and tags, rulesets, and on GitHub a
-    protected `environment` on the binding. The workflow must still come from the ref being built.
+    protected `environment` on the binding. The workflow must still come from the ref being built. A `ref_prefix`
+    (e.g. `refs/tags/v`, no wildcards) narrows such a binding to refs that start with it.
   - The event must be on the binding's allow-list. `pull_request_target`, `workflow_run` and similar events are never
     allowed, and `pull_request` only on a pull request binding.
   - **Pull request bindings** (`--site-prefix example-site-pr-`, `--app-prefix example-app-pr-`, or both) accept

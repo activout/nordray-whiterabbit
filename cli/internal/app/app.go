@@ -852,10 +852,7 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].Id < list[j].Id })
 		for _, b := range list {
-			ref := b.Ref
-			if ref == "" {
-				ref = "(any ref)"
-			}
+			ref := describeRef(&b)
 			fmt.Fprintf(a.Stdout, "#%d %s %s %s\n    workflow: %s\n    events: %s  capabilities: %s\n", b.Id, b.Issuer, b.Repository, ref,
 				b.WorkflowRef, strings.Join(b.Events, ","), strings.Join(b.Capabilities, ","))
 			if b.Environment != "" {
@@ -886,6 +883,7 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 		fs.StringVar(&b.RepositoryId, "repository-id", "", "GitHub numeric repository ID (required for GitHub)")
 		fs.StringVar(&b.RepositoryOwnerId, "repository-owner-id", "", "GitHub numeric owner ID (optional)")
 		fs.StringVar(&b.Ref, "ref", "", "exact ref, e.g. refs/heads/main (optional: without it any branch or tag matches)")
+		fs.StringVar(&b.RefPrefix, "ref-prefix", "", "instead of --ref: only refs that start with this, e.g. refs/tags/v for release tags")
 		fs.StringVar(&workflow, "workflow", "", "workflow file path, e.g. .github/workflows/deploy.yml (or use --workflow-ref)")
 		fs.StringVar(&b.WorkflowRef, "workflow-ref", "", "exact workflow_ref: <repository>/<path>@<ref>, or <repository>/<path> without --ref")
 		fs.StringVar(&b.JobWorkflowRef, "job-workflow-ref", "", "GitHub reusable workflow job_workflow_ref (optional)")
@@ -914,10 +912,7 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 		if err != nil {
 			return 1, err
 		}
-		ref := created.Ref
-		if ref == "" {
-			ref = "(any ref)"
-		}
+		ref := describeRef(created)
 		fmt.Fprintf(a.Stdout, "Created binding #%d for %s %s (%s).\n", created.Id, created.Repository, ref, created.WorkflowRef)
 		fmt.Fprint(a.Stdout, workflowSnippet(created, a.selected.URL))
 		return 0, nil
@@ -938,6 +933,17 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 	return 2, usageError{"usage: rabbit admin bindings list | add ... | rm ID"}
 }
 
+// describeRef is the refs a binding accepts, for humans.
+func describeRef(b *api.Binding) string {
+	switch {
+	case b.Ref != "":
+		return b.Ref
+	case b.RefPrefix != "":
+		return "(refs starting with " + b.RefPrefix + ")"
+	}
+	return "(any ref)"
+}
+
 // workflowSnippet is what a job matching binding b needs: an OIDC token, RABBIT_SERVER and a pinned rabbit.
 // A binding with a repository ID is GitHub's (it requires one); without, Forgejo's.
 func workflowSnippet(b *api.Binding, server string) string {
@@ -950,7 +956,8 @@ func workflowSnippet(b *api.Binding, server string) string {
 	}
 	install := "https://raw.githubusercontent.com/activout/nordray-whiterabbit/main/scripts/install-rabbit.sh | sh"
 	if Version != "dev" {
-		install = "https://raw.githubusercontent.com/activout/nordray-whiterabbit/" + Version + "/scripts/install-rabbit.sh | sh -s -- " + Version
+		tag := "v" + strings.TrimPrefix(Version, "v") // release tags are v0.5.4; Version may be 0.5.4
+		install = "https://raw.githubusercontent.com/activout/nordray-whiterabbit/" + tag + "/scripts/install-rabbit.sh | sh -s -- " + tag
 	}
 	return "\nIn " + strings.TrimSuffix(b.WorkflowRef, "@"+b.Ref) + ":\n\n" + oidc +
 		"    env:\n      RABBIT_SERVER: " + server + "\n" +
