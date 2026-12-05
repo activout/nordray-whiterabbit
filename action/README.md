@@ -45,6 +45,10 @@ The runner needs `npm`, `curl` and `tar`. A binding on the White Rabbit server m
 | Input | Default | |
 |---|---|---|
 | `server` | (none) | White Rabbit server URL, exported as `RABBIT_SERVER` |
+| `bunny-cli-version` | the tested version | BunnyCLI version to install instead, e.g. for a security fix released after this rabbit version. The job gets a warning |
+
+`TESTED_BUNNY_CLI_VERSION` in each tag's `action.yml` records the BunnyCLI version that rabbit release was tested with.
+An override is for emergencies: drop it once a rabbit release tested with the fixed BunnyCLI is out.
 
 This repository is published from `action/` in
 [activout/nordray-whiterabbit](https://github.com/activout/nordray-whiterabbit); open issues and pull requests there.
