@@ -120,6 +120,8 @@ public enum BunnyCredentialKind
 
 /// <summary>
 /// What a capability allows, as shown by the CLI and in the capability table. One description covers every operation
-/// of the capability, so granting it to a binding never grants more than the text says.
+/// of the capability, so granting it to a binding never grants more than the text says. <paramref name="BunnyPermissions"/>
+/// are the bunny.net scoped API key permissions (e.g. <c>PullZone.Read</c>) its operations need, including White
+/// Rabbit's own lookups for the scope checks; rabbit grants their union to the scoped key it creates.
 /// </summary>
-public sealed record CapabilityDescription(string Name, string Title, string Description);
+public sealed record CapabilityDescription(string Name, string Title, string Description, IReadOnlyList<string> BunnyPermissions);

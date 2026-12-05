@@ -21,8 +21,9 @@ This file comes with rabbit: `rabbit skill install` updates it to match the inst
 - **Sign-in is the user's.** `rabbit auth login` opens a browser for an emailed one-time code. Suggest the exact
   command with the `!` prefix so the user runs it. The session may use every capability, so run BunnyCLI with
   `--capabilities` (or `RABBIT_CAPABILITIES`) set to the fewest the task needs.
-- **The bunny.net API key is the user's too.** Only the user runs `rabbit admin key set`; it reads the key from a
-  hidden prompt or stdin. Never put the key in a command, file or message.
+- **The bunny.net API key is the user's too.** Only the user runs `rabbit admin key set`; it reads the account key from
+  a hidden prompt, stdin or `BUNNYNET_API_KEY`, creates a scoped key from it and stores only that. Never put the key in
+  a command, file or message.
 - **Bindings change who can act on the user's Bunny account.** Show the full `rabbit admin bindings add` or `rm`
   command and get the user's confirmation before running it. Admin commands work only in an interactive session.
 - **Never print a credential.** `RABBIT_DEBUG=1` logs only method, path and status. It is safe to use.
@@ -35,7 +36,7 @@ This file comes with rabbit: `rabbit skill install` updates it to match the inst
 rabbit env add test https://whiterabbit.example.com   # once per server; URLs only, never credentials
 rabbit env use test
 ! rabbit auth login                                    # the user runs this: browser + emailed code, session for 8 h
-! rabbit admin key set                                 # the user runs this once: stores their bunny.net API key
+! rabbit admin key set                                 # the user runs this once: stores a scoped key made from their account key
 rabbit auth whoami                                     # who, which server, whether a key is stored, until when
 rabbit --capabilities mc.read -- apps list             # try a CI command with its capabilities; after -- goes to bunny
 rabbit auth logout
@@ -85,6 +86,8 @@ Not possible through rabbit:
 | 403 `capability_not_granted` (`required: X`) | Add `X` to `--capabilities`, or to the CI binding |
 | No session / expired | `! rabbit auth login` again |
 | 403 `bunny_api_key_not_configured` | The user stores their key: `! rabbit admin key set` |
+| 401 `bunny_key_rejected` | bunny.net refused the stored scoped key (expired or deleted): `! rabbit admin key set` |
+| 403 from bunny on database config, limits or status | bunny.net refuses these to scoped keys; nothing rabbit can fix |
 | CI: 401 `no_matching_binding` | No binding matches the job's repository, ref, workflow or event |
 | CI: 401 `event_not_allowed` | A `pull_request` job without a pull request binding (`--site-prefix`), or from another workflow |
 | 404 on a site, zone or site file | Outside the session's sites: check the binding's `--site` / `--site-prefix` |

@@ -70,25 +70,31 @@ type Capability struct {
 	Name        string `json:"name"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	// BunnyPermissions are the bunny.net scoped API key permissions the capability needs, e.g. "PullZone.Read".
+	BunnyPermissions []string `json:"bunny_permissions"`
 }
 
 // Principal is who a session belongs to.
 type Principal struct {
-	Type             string    `json:"type"`
-	Subject          string    `json:"subject"`
-	Email            string    `json:"email,omitempty"`
-	Owner            string    `json:"owner"`
-	Issuer           string    `json:"issuer"`
-	ClientId         string    `json:"client_id,omitempty"`
-	BindingId        *int64    `json:"binding_id,omitempty"`
-	Repository       string    `json:"repository,omitempty"`
-	RepositoryId     string    `json:"repository_id,omitempty"`
-	Ref              string    `json:"ref,omitempty"`
-	WorkflowRef      string    `json:"workflow_ref,omitempty"`
-	RunId            string    `json:"run_id,omitempty"`
-	Capabilities     []string  `json:"capabilities"`
-	HasBunnyKey      bool      `json:"has_bunny_key"`
-	SessionExpiresAt time.Time `json:"session_expires_at"`
+	Type         string   `json:"type"`
+	Subject      string   `json:"subject"`
+	Email        string   `json:"email,omitempty"`
+	Owner        string   `json:"owner"`
+	Issuer       string   `json:"issuer"`
+	ClientId     string   `json:"client_id,omitempty"`
+	BindingId    *int64   `json:"binding_id,omitempty"`
+	Repository   string   `json:"repository,omitempty"`
+	RepositoryId string   `json:"repository_id,omitempty"`
+	Ref          string   `json:"ref,omitempty"`
+	WorkflowRef  string   `json:"workflow_ref,omitempty"`
+	RunId        string   `json:"run_id,omitempty"`
+	Capabilities []string `json:"capabilities"`
+	HasBunnyKey  bool     `json:"has_bunny_key"`
+	// BunnyKey is "scoped", "account" (stored before scoped keys) or empty.
+	BunnyKey          string     `json:"bunny_key,omitempty"`
+	BunnyKeyId        string     `json:"bunny_key_id,omitempty"`
+	BunnyKeyExpiresAt *time.Time `json:"bunny_key_expires_at,omitempty"`
+	SessionExpiresAt  time.Time  `json:"session_expires_at"`
 }
 
 // Session is POST /api/cli/exchange.
@@ -183,8 +189,17 @@ func (c *Client) DeleteBinding(ctx context.Context, session string, id int64) er
 }
 
 // SetBunnyKey stores the owner's bunny.net API key. The key is sent once and never returned.
-func (c *Client) SetBunnyKey(ctx context.Context, session, apiKey string) error {
-	return c.do(ctx, http.MethodPut, "/api/admin/bunny-key", session, map[string]string{"api_key": apiKey}, nil)
+// BunnyKey is the scoped bunny.net key White Rabbit stores, with the account's ids from bunny's /user.
+type BunnyKey struct {
+	APIKey         string     `json:"api_key"`
+	KeyId          string     `json:"key_id"`
+	ExpiresUtc     *time.Time `json:"expires_utc,omitempty"`
+	BunnyUserId    string     `json:"bunny_user_id"`
+	BunnyAccountId string     `json:"bunny_account_id"`
+}
+
+func (c *Client) SetBunnyKey(ctx context.Context, session string, key BunnyKey) error {
+	return c.do(ctx, http.MethodPut, "/api/admin/bunny-key", session, key, nil)
 }
 
 func (c *Client) RemoveBunnyKey(ctx context.Context, session string) error {

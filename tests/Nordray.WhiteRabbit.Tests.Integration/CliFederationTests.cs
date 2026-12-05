@@ -1107,18 +1107,40 @@ public class CliFederationMagicContainersAndDatabaseTests : CliFederationTests
 
 public class CliFederationBunnyKeyTests : CliFederationTests
 {
-    private const string NewKey = "real-new-bunny-key-abcdef0123456789";
+    private const string NewKey = "bnyscpd_new-scoped-key-abcdef0123456789";
+
+    private static object ScopedKey(string apiKey = NewKey, DateTime? expires = null) => new
+    {
+        api_key = apiKey,
+        key_id = "Xz5aBGyJ4ld7",
+        expires_utc = expires,
+        bunny_user_id = "11111111-2222-3333-4444-555555555555",
+        bunny_account_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    };
+
+    /// <summary>bunny refuses scoped keys without "Grant all" on the scoped key list; everything else answers OK.</summary>
+    private void ScopedKeysCannotListKeys() => _upstream = r => r.RequestUri!.AbsolutePath == "/apikey/scoped"
+        ? new HttpResponseMessage(HttpStatusCode.Unauthorized)
+        : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true}""") };
 
     [Fact]
     public async Task SetKey_IsUsedUpstream_AndNeverEchoedOrAudited()
     {
+        ScopedKeysCannotListKeys();
         var human = await HumanSessionAsync();
-        var response = await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", human, new { api_key = NewKey });
+        var expires = new DateTime(2030, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var response = await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", human, ScopedKey(expires: expires));
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        _upstreamRequests.Clear();
 
         Assert.Equal(HttpStatusCode.OK, (await ProxyAsync(await CredentialAsync(human, "statistics.read"), "/proxy/api.bunny.net/statistics")).StatusCode);
         Assert.Equal(NewKey, Assert.Single(_upstreamRequests).Headers.GetValues("AccessKey").Single());
+
+        var whoami = await GetJsonAsync("/api/cli/whoami", human);
+        Assert.Equal("scoped", whoami.GetProperty("bunny_key").GetString());
+        Assert.Equal("Xz5aBGyJ4ld7", whoami.GetProperty("bunny_key_id").GetString());
+        Assert.Equal(expires, whoami.GetProperty("bunny_key_expires_at").GetDateTime().ToUniversalTime());
 
         Assert.Contains(await SecurityEventsAsync(), e => (string?)e["EventType"] == "admin.bunny_key.set" && (string?)e["Outcome"] == "allowed");
         await AssertNoSecretsInAuditAsync(NewKey);
@@ -1130,11 +1152,61 @@ public class CliFederationBunnyKeyTests : CliFederationTests
     }
 
     [Fact]
+    public async Task AccountKey_IsRefused()
+    {
+        var human = await HumanSessionAsync();
+        var response = await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", human, ScopedKey("real-new-bunny-key-abcdef0123456789"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("account_key_not_accepted", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(_upstreamRequests);
+    }
+
+    [Fact]
+    public async Task ScopedKeyThatGrantsAll_IsRefused()
+    {
+        var human = await HumanSessionAsync(); // the default upstream answers OK, also to the scoped key list
+        var response = await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", human, ScopedKey());
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("scoped_key_grants_all", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(NewKey, Assert.Single(_upstreamRequests).Headers.GetValues("AccessKey").Single());
+        Assert.Equal("account", (await GetJsonAsync("/api/cli/whoami", human)).GetProperty("bunny_key").GetString());
+    }
+
+    [Fact]
+    public async Task User_IsAnsweredLocally_WithAScopedKey()
+    {
+        ScopedKeysCannotListKeys();
+        var human = await HumanSessionAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", human, ScopedKey())).StatusCode);
+        _upstreamRequests.Clear();
+
+        var response = await ProxyAsync(await CredentialAsync(human, "account.read"), "/proxy/api.bunny.net/user");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!.AsObject();
+        Assert.Equal(["AccountId", "Id"], user.Select(p => p.Key).Order());
+        Assert.Equal("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", user["AccountId"]!.GetValue<string>());
+        Assert.Empty(_upstreamRequests);
+    }
+
+    [Fact]
+    public async Task BunnyRefusingTheKey_IsExplained()
+    {
+        var human = await HumanSessionAsync();
+        _upstream = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("""{"Message":"Authorization has been denied"}""") };
+        var response = await ProxyAsync(await CredentialAsync(human, "statistics.read"), "/proxy/api.bunny.net/statistics");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains("bunny_key_rejected", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Contains(await SecurityEventsAsync(), e => (string?)e["Reason"] == "bunny_key_rejected" && e["UpstreamStatus"] is 401L);
+    }
+
+    [Fact]
     public async Task RemoveKey_ProxyThenRefuses()
     {
         var human = await HumanSessionAsync();
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, "/api/admin/bunny-key", human)).StatusCode);
-        Assert.False((await GetJsonAsync("/api/cli/whoami", human)).GetProperty("has_bunny_key").GetBoolean());
+        var whoami = await GetJsonAsync("/api/cli/whoami", human);
+        Assert.False(whoami.GetProperty("has_bunny_key").GetBoolean());
+        Assert.False(whoami.TryGetProperty("bunny_key", out _));
 
         var response = await ProxyAsync(await CredentialAsync(human, "statistics.read"), "/proxy/api.bunny.net/statistics");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -1144,7 +1216,9 @@ public class CliFederationBunnyKeyTests : CliFederationTests
 
     [Theory]
     [InlineData("""{"api_key":""}""")]
-    [InlineData("""{"api_key":"has space"}""")]
+    [InlineData("""{"api_key":"bnyscpd_has space"}""")]
+    [InlineData("""{"api_key":"bnyscpd_abc"}""")]
+    [InlineData("""{"api_key":"bnyscpd_abc","key_id":"x/y","bunny_user_id":"u","bunny_account_id":"a"}""")]
     [InlineData("""{}""")]
     public async Task SetKey_Invalid_IsRejected(string body)
     {
@@ -1152,6 +1226,7 @@ public class CliFederationBunnyKeyTests : CliFederationTests
         var request = new HttpRequestMessage(HttpMethod.Put, "/api/admin/bunny-key") { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", human);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Empty(_upstreamRequests);
     }
 
     [Fact]
@@ -1160,9 +1235,11 @@ public class CliFederationBunnyKeyTests : CliFederationTests
         await CreateBindingAsync(await HumanSessionAsync(), GitHubBinding());
         var workload = (await ExchangeAsync(GitHubToken())).Body.GetProperty("access_token").GetString()!;
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", workload, new { api_key = NewKey })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Put, "/api/admin/bunny-key", workload, ScopedKey())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Delete, "/api/admin/bunny-key", workload)).StatusCode);
-        Assert.True((await GetJsonAsync("/api/cli/whoami", workload)).GetProperty("has_bunny_key").GetBoolean());
+        var whoami = await GetJsonAsync("/api/cli/whoami", workload);
+        Assert.True(whoami.GetProperty("has_bunny_key").GetBoolean());
+        Assert.False(whoami.TryGetProperty("bunny_key_id", out _));
     }
 }
 

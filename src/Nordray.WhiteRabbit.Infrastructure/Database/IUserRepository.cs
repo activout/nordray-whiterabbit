@@ -20,6 +20,12 @@ public interface IUserRepository
     [SqlUpdate("UPDATE Users SET LastLoginUtc = @lastLoginUtc WHERE Id = @id")]
     Task UpdateLastLoginAsync([Bind("id")] long id, [Bind("lastLoginUtc")] DateTime lastLoginUtc);
 
-    [SqlUpdate("UPDATE Users SET BunnyApiKey = @apiKey WHERE Id = @id")]
+    [SqlUpdate("UPDATE Users SET BunnyApiKey = @apiKey, BunnyKeyId = @keyId, BunnyKeyExpiresUtc = @expiresUtc, " +
+               "BunnyUserId = @bunnyUserId, BunnyAccountId = @bunnyAccountId WHERE Id = @id")]
+    Task UpdateBunnyKeyAsync([Bind("id")] long id, [Bind("apiKey")] string? apiKey, [Bind("keyId")] string? keyId,
+        [Bind("expiresUtc")] DateTime? expiresUtc, [Bind("bunnyUserId")] string? bunnyUserId, [Bind("bunnyAccountId")] string? bunnyAccountId);
+
+    /// <summary>Stores an account API key (tests and keys stored before scoped keys); clears the scoped key details.</summary>
+    [SqlUpdate("UPDATE Users SET BunnyApiKey = @apiKey, BunnyKeyId = NULL, BunnyKeyExpiresUtc = NULL, BunnyUserId = NULL, BunnyAccountId = NULL WHERE Id = @id")]
     Task UpdateBunnyApiKeyAsync([Bind("id")] long id, [Bind("apiKey")] string? apiKey);
 }

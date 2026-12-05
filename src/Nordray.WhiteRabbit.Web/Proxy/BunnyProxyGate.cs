@@ -31,6 +31,8 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
     public const string WorkloadItem = "bunny.workload";
     /// <summary>Data Protection purpose for the stored Bunny API keys. Changing it makes every stored key unreadable.</summary>
     public const string KeyPurpose = "BunnyApiKey.v1";
+    /// <summary>GET /user, answered by White Rabbit itself when the stored key is a scoped key.</summary>
+    public const string UserOperationId = "core.user.get";
     private readonly IDataProtector _bunnyKeyProtector = dataProtection.CreateProtector(KeyPurpose);
 
     private sealed record Caller(User Owner, IReadOnlySet<string> Capabilities, SiteScope? Sites, AppScope? Apps, SecurityEvent Audit);
@@ -48,7 +50,7 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
         {
             var (status, error, describe) = denial!.Value;
             await audit.RecordAsync(describe with { OperationId = operationId, HttpStatus = status });
-            await WriteError(ctx, status, error);
+            await WriteJson(ctx, status, error);
             return;
         }
 
@@ -67,7 +69,7 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
             {
                 var alternatives = new[] { appCapability }.Where(c => c.Length > 0).ToArray();
                 await audit.RecordAsync(allowedEvent with { Outcome = SecurityEvent.Denied, Reason = "capability_not_granted", HttpStatus = 403 });
-                await WriteError(ctx, 403, alternatives.Length > 0
+                await WriteJson(ctx, 403, alternatives.Length > 0
                     ? System.Text.Json.JsonSerializer.Serialize(new { error = "capability_not_granted", required = capability, or = string.Join(",", alternatives) })
                     : $$"""{"error":"capability_not_granted","required":"{{capability}}"}""");
                 return;
@@ -92,7 +94,15 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
             if (reason is not null)
             {
                 await audit.RecordAsync(allowedEvent with { Outcome = SecurityEvent.Denied, Reason = reason, HttpStatus = 403 });
-                await WriteError(ctx, 403, """{"error":"bunny_api_key_not_configured","detail":"Run rabbit admin key set to add your bunny.net API key."}""");
+                await WriteJson(ctx, 403, """{"error":"bunny_api_key_not_configured","detail":"Run rabbit admin key set to add your bunny.net API key."}""");
+                return;
+            }
+            // bunny's /user refuses scoped keys: answer with the account's ids, kept when the key was stored. That is
+            // all a CI job saw before, and all BunnyCLI needs (the account ID for apps deploy).
+            if (operationId == UserOperationId && caller.Owner.BunnyAccountId is not null)
+            {
+                await audit.RecordAsync(allowedEvent with { Outcome = SecurityEvent.Allowed, HttpStatus = 200, Reason = "answered_locally" });
+                await WriteJson(ctx, 200, System.Text.Json.JsonSerializer.Serialize(new { Id = caller.Owner.BunnyUserId, AccountId = caller.Owner.BunnyAccountId }));
                 return;
             }
             ctx.Items[OwnerKeyItem] = plaintextKey;
@@ -179,7 +189,8 @@ public sealed class BunnyProxyGate(IDataProtectionProvider dataProtection)
         }
     }
 
-    private static Task WriteError(HttpContext ctx, int status, string json)
+    /// <summary>Writes an answer of White Rabbit's own: an error, or <c>/user</c> answered locally.</summary>
+    private static Task WriteJson(HttpContext ctx, int status, string json)
     {
         ctx.Response.StatusCode = status;
         ctx.Response.ContentType = "application/json";

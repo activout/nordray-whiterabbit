@@ -236,6 +236,22 @@ builder.Services.AddReverseProxy()
                 return ValueTask.CompletedTask;
             });
 
+            // bunny.net refusing the injected key says nothing to the caller on its own: say which key and what to do.
+            // (A storage request carries the zone's password, not the owner's key.)
+            if (!storageFile) ctx.AddResponseTransform(async transform =>
+            {
+                if (transform.ProxyResponse?.StatusCode != System.Net.HttpStatusCode.Unauthorized) return;
+                var http = transform.HttpContext;
+                http.Items[ProxyRequestBodyPolicy.UpstreamStatusItem] = 401;
+                http.Items[ProxyRequestBodyPolicy.LocalReasonItem] = "bunny_key_rejected";
+                transform.SuppressResponseBody = true;
+                http.Response.Headers.Remove("Content-Encoding");
+                var bytes = """{"error":"bunny_key_rejected","detail":"bunny.net refused the key White Rabbit holds for this account: it may have expired or been deleted. The owner runs rabbit admin key set."}"""u8.ToArray();
+                http.Response.ContentType = "application/json";
+                http.Response.ContentLength = bytes.Length;
+                await http.Response.Body.WriteAsync(bytes, http.RequestAborted);
+            });
+
             // Operations whose responses carry secrets the capability does not cover (e.g. environment variable
             // values): the upstream body is read uncompressed, the listed fields replaced, and only then returned.
             // A successful response that cannot be parsed is not passed through.

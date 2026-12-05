@@ -77,7 +77,8 @@ func fakeWhiteRabbit(t *testing.T) *httptest.Server {
 	sessions := map[string]string{"wrs_human": "human", "wrs_ci": "github_workload"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/cli/config", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, `{"federation_audience":"whiterabbit:test","capabilities":[{"name":"statistics.read"}]}`)
+		_, _ = io.WriteString(w, `{"federation_audience":"whiterabbit:test","capabilities":[{"name":"statistics.read","bunny_permissions":["PullZone.Statistics"]},`+
+			`{"name":"mc.deploy","bunny_permissions":["MagicContainers.Read","MagicContainers.Update"]}]}`)
 	})
 	mux.HandleFunc("/idtoken", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "bearer job-request-token" || r.URL.Query().Get("audience") != "whiterabbit:test" {
@@ -93,13 +94,13 @@ func fakeWhiteRabbit(t *testing.T) *httptest.Server {
 		http.Redirect(w, r, "http://127.0.0.1:"+q.Get("port")+"/callback?code=wrc_x&state="+url.QueryEscape(q.Get("state")), http.StatusFound)
 	})
 	mux.HandleFunc("/api/admin/bunny-key", func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]string
+		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if sessions[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")] != "human" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		storedKey = r.Method + " " + body["api_key"]
+		storedKey = strings.TrimSpace(fmt.Sprint(r.Method, " ", body["api_key"], " ", body["key_id"], " ", body["bunny_account_id"], " ", body["expires_utc"]))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("/api/cli/exchange", func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +145,9 @@ func fakeWhiteRabbit(t *testing.T) *httptest.Server {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"type": kind, "email": map[bool]string{true: "me@example.com"}[kind == "human"],
-			"repository": "acme/app", "capabilities": []string{"statistics.read"}, "session_expires_at": time.Now().Add(time.Hour)})
+			"repository": "acme/app", "capabilities": []string{"statistics.read"}, "session_expires_at": time.Now().Add(time.Hour),
+			"has_bunny_key": strings.HasPrefix(storedKey, "PUT"), "bunny_key": "scoped",
+			"bunny_key_id": map[bool]string{true: "old-key"}[strings.HasPrefix(storedKey, "PUT")]})
 	})
 	mux.HandleFunc("/api/admin/audit", func(w http.ResponseWriter, r *http.Request) {
 		if authed(r) != "human" {
@@ -176,6 +179,7 @@ type harness struct {
 }
 
 func newHarness(t *testing.T) *harness {
+	storedKey = ""
 	server := fakeWhiteRabbit(t)
 	h := &harness{stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{}, server: server, vars: map[string]string{
 		"RABBIT_CONFIG": filepath.Join(t.TempDir(), "config.json"),
@@ -370,22 +374,124 @@ func TestLogin_BrowserCodeIsExchangedAndTheSessionSaved(t *testing.T) {
 	}
 }
 
-func TestAdminKey_ReadsTheKeyFromStdinNotArgv(t *testing.T) {
+// fakeBunnyAPI stands in for api.bunny.net and records what rabbit asked it to do.
+func fakeBunnyAPI(t *testing.T, log *[]string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("AccessKey") != "account-key-123" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		*log = append(*log, r.Method+" "+r.URL.Path+" "+string(body))
+		switch r.Method + " " + r.URL.Path {
+		case "GET /user":
+			_, _ = io.WriteString(w, `{"Id":"user-1","AccountId":"account-1","Email":"me@example.com"}`)
+		case "POST /apikey/scoped":
+			_, _ = io.WriteString(w, `{"Id":"new-key","Key":"bnyscpd_secret"}`)
+		case "DELETE /apikey/scoped/old-key", "DELETE /apikey/scoped/new-key":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestAdminKey_CreatesAScopedKeyFromTheAccountKey(t *testing.T) {
 	h := newHarness(t)
+	var calls []string
+	h.vars["BUNNYNET_API_URL"] = fakeBunnyAPI(t, &calls).URL
+	h.vars["BUNNYNET_API_KEY"] = ""
 	_ = h.app.Secrets.Set(h.server.URL, secrets.Session{Token: "wrs_human", ExpiresAt: time.Now().Add(time.Hour)})
-	h.app.Stdin = strings.NewReader("  bunny-key-123  \nignored\n")
-	if code := h.run("admin", "key", "set"); code != 0 || storedKey != "PUT bunny-key-123" {
+	h.app.Stdin = strings.NewReader("  account-key-123  \nignored\n")
+	if code := h.run("admin", "key", "set", "--allow-ip", "203.0.113.4"); code != 0 || storedKey != "PUT bnyscpd_secret new-key account-1 <nil>" {
 		t.Fatalf("exit %d, stored %q: %s", code, storedKey, h.stderr)
 	}
-	if code := h.run("admin", "key", "set", "bunny-key-123"); code != 2 {
+	if len(calls) != 2 || calls[0] != "GET /user " { // nothing to delete: no scoped key was stored before
+		t.Fatalf("bunny calls: %q", calls)
+	}
+	var created map[string]any
+	_ = json.Unmarshal([]byte(strings.TrimPrefix(calls[1], "POST /apikey/scoped ")), &created)
+	if fmt.Sprint(created["Permissions"]) != "[MagicContainers.Read MagicContainers.Update PullZone.Statistics]" ||
+		fmt.Sprint(created["Resources"]) != "map[magiccontainers:[*] pullzone:[*]]" ||
+		fmt.Sprint(created["ValidIps"]) != "[203.0.113.4]" || created["Expiry"] != nil || created["GlobalAllow"] != nil {
+		t.Fatalf("created %v", created)
+	}
+	for _, leak := range []string{"account-key-123", "bnyscpd_secret"} {
+		if strings.Contains(h.stdout.String()+h.stderr.String(), leak) {
+			t.Fatalf("output leaks %s", leak)
+		}
+	}
+
+	calls = nil
+	h.vars["BUNNYNET_API_KEY"] = "account-key-123"
+	if code := h.run("admin", "key", "set", "--expiry", "30d"); code != 0 || !strings.Contains(storedKey, "PUT bnyscpd_secret new-key account-1 20") ||
+		calls[len(calls)-1] != "DELETE /apikey/scoped/old-key " {
+		t.Fatalf("exit %d, stored %q, calls %q: %s", code, storedKey, calls, h.stderr)
+	}
+	if code := h.run("admin", "key", "rm"); code != 0 || storedKey != "DELETE <nil> <nil> <nil> <nil>" ||
+		calls[len(calls)-1] != "DELETE /apikey/scoped/old-key " {
+		t.Fatalf("exit %d, stored %q, calls %q", code, storedKey, calls)
+	}
+}
+
+func TestAdminKey_RefusesKeysOnTheCommandLineAndScopedKeys(t *testing.T) {
+	h := newHarness(t)
+	h.vars["BUNNYNET_API_KEY"] = ""
+	_ = h.app.Secrets.Set(h.server.URL, secrets.Session{Token: "wrs_human", ExpiresAt: time.Now().Add(time.Hour)})
+	if code := h.run("admin", "key", "set", "account-key-123"); code != 2 {
 		t.Fatal("a key on the command line must be refused")
 	}
 	h.app.Stdin = strings.NewReader("")
 	if code := h.run("admin", "key", "set"); code != 2 {
 		t.Fatal("an empty key must be refused")
 	}
-	if code := h.run("admin", "key", "rm"); code != 0 || storedKey != "DELETE " {
-		t.Fatalf("exit %d, stored %q", code, storedKey)
+	h.app.Stdin = strings.NewReader("bnyscpd_x\n")
+	if code := h.run("admin", "key", "set"); code != 2 || !strings.Contains(h.stderr.String(), "account API key") {
+		t.Fatalf("a scoped key must be refused: %s", h.stderr)
+	}
+	if code := h.run("admin", "key", "set", "--expiry", "yesterday"); code != 2 {
+		t.Fatal("a bad expiry must be refused")
+	}
+}
+
+func TestParseExpiry(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	for in, want := range map[string]string{"never": "<nil>", "30d": "2027-01-03 10:00:00 +0000 UTC", "1y": "2027-12-04 10:00:00 +0000 UTC",
+		"2027-06-01": "2027-06-01 00:00:00 +0000 UTC"} {
+		got, err := parseExpiry(in, now)
+		if s := fmt.Sprint(got); err != nil || (got != nil && got.String() != want) || (got == nil && want != s) {
+			t.Errorf("%s: %v %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"", "0d", "2020-01-01", "soon"} {
+		if _, err := parseExpiry(bad, now); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestBunnyKeyStatus(t *testing.T) {
+	now := time.Now()
+	soon, later, past := now.Add(3*24*time.Hour), now.Add(90*24*time.Hour), now.Add(-time.Hour)
+	for _, c := range []struct {
+		p         api.Principal
+		attention bool
+		contains  string
+	}{
+		{api.Principal{}, true, "not set"},
+		{api.Principal{HasBunnyKey: true, BunnyKey: "account"}, true, "replace it with a scoped key"},
+		{api.Principal{HasBunnyKey: true, BunnyKey: "scoped", BunnyKeyId: "k"}, false, "never expires"},
+		{api.Principal{HasBunnyKey: true, BunnyKey: "scoped", BunnyKeyExpiresAt: &later}, false, "expires"},
+		{api.Principal{HasBunnyKey: true, BunnyKey: "scoped", BunnyKeyExpiresAt: &soon}, true, "in 3 days"},
+		{api.Principal{HasBunnyKey: true, BunnyKey: "scoped", BunnyKeyExpiresAt: &past}, true, "EXPIRED"},
+	} {
+		got, attention := bunnyKeyStatus(&c.p, now)
+		if attention != c.attention || !strings.Contains(got, c.contains) {
+			t.Errorf("%+v: %q %v", c.p, got, attention)
+		}
 	}
 }
 

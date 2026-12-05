@@ -69,7 +69,8 @@ default; pick one region and keep the app and database together.
 4. **Hostname:** add your hostname to the endpoint's pull zone, point DNS at the pull zone, load a free certificate
    and force HTTPS. The hostname is the server URL for `rabbit env add` and `RABBIT_SERVER`.
 5. **Check:** `curl https://<hostname>/ready` returns 200. Then `rabbit env add prod https://<hostname>`,
-   `rabbit auth login` and `rabbit admin key set`. Then delete the copies of the key in CI secrets as each workflow
+   `rabbit auth login` and `rabbit admin key set` (it creates a scoped key from your account key; consider
+   `--allow-ip` with the server's outgoing address). Then delete the copies of the key in CI secrets as each workflow
    moves ([Moving a workflow](migrating.md)).
 
 ## Health
