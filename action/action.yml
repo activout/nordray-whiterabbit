@@ -1,0 +1,41 @@
+# Source of github.com/activout/setup-whiterabbit. The rabbit CLI release job (.github/workflows/cli.yml) sets
+# RABBIT_VERSION to the release tag and publishes this directory there; edit it here, never in that repository.
+name: Setup Nordray White Rabbit
+description: Install rabbit and the BunnyCLI version it was tested with, to run bunny.net commands from CI without an API key.
+author: Activout AB
+branding:
+  icon: key
+  color: gray-dark
+
+inputs:
+  server:
+    description: White Rabbit server URL, exported as RABBIT_SERVER. Leave empty if the job sets RABBIT_SERVER itself.
+    required: false
+    default: ""
+  bunny-cli-version:
+    description: >-
+      BunnyCLI version to install instead of the tested one, e.g. a security fix released after this rabbit version.
+      The job gets a warning, since rabbit was not tested with it.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install BunnyCLI and rabbit
+      shell: sh
+      env:
+        RABBIT_VERSION: v0.6.0
+        TESTED_BUNNY_CLI_VERSION: 0.22.0 # the version this rabbit release is tested with; change it only here
+        INPUT_SERVER: ${{ inputs.server }}
+        INPUT_BUNNY_CLI_VERSION: ${{ inputs.bunny-cli-version }}
+      run: |
+        set -eu
+        bunny_cli="${INPUT_BUNNY_CLI_VERSION:-$TESTED_BUNNY_CLI_VERSION}"
+        if [ "$bunny_cli" != "$TESTED_BUNNY_CLI_VERSION" ]; then
+          echo "::warning::BunnyCLI $bunny_cli instead of $TESTED_BUNNY_CLI_VERSION, which rabbit $RABBIT_VERSION was tested with"
+        fi
+        npm install -g "@bunny.net/cli@$bunny_cli"
+        curl -fsSL "https://raw.githubusercontent.com/activout/nordray-whiterabbit/$RABBIT_VERSION/scripts/install-rabbit.sh" | sh -s -- "$RABBIT_VERSION"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        if [ -n "$INPUT_SERVER" ]; then echo "RABBIT_SERVER=$INPUT_SERVER" >> "$GITHUB_ENV"; fi

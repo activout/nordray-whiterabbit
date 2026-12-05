@@ -9,10 +9,6 @@ on:
     branches: [main]
   workflow_dispatch:
 
-env:
-  RABBIT_SERVER: https://whiterabbit.example.com
-  RABBIT_VERSION: v0.1.0
-
 jobs:
   bunny:
     runs-on: ubuntu-latest
@@ -21,10 +17,9 @@ jobs:
     steps:
       # Forgejo resolves actions from its own mirror; pin this to a reviewed commit SHA from that mirror in production.
       - uses: actions/checkout@v4
-      - name: Install BunnyCLI and rabbit
-        run: |
-          npm install -g @bunny.net/cli@0.22.0
-          curl -fsSL "https://raw.githubusercontent.com/activout/nordray-whiterabbit/$RABBIT_VERSION/scripts/install-rabbit.sh" | sh -s -- "$RABBIT_VERSION"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # rabbit and the BunnyCLI version it was tested with. Pin a release (@v0.6.0) to get exactly what you reviewed.
+      - uses: https://github.com/activout/setup-whiterabbit@v0
+        with:
+          server: https://whiterabbit.example.com
       - run: rabbit auth whoami
       - run: rabbit -- api GET /statistics

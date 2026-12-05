@@ -611,13 +611,14 @@ func TestAdminAudit_PrintsOldestFirstAndPassesFilters(t *testing.T) {
 func TestWorkflowSnippet_FollowsThePlatformOfTheBinding(t *testing.T) {
 	gh := workflowSnippet(&api.Binding{RepositoryId: "1", Ref: "refs/heads/main", Environment: "prod",
 		WorkflowRef: "o/r/.github/workflows/deploy.yml@refs/heads/main"}, "https://wr.example")
-	for _, want := range []string{"In o/r/.github/workflows/deploy.yml:", "id-token: write", "environment: prod", "RABBIT_SERVER: https://wr.example", "rabbit -- "} {
+	for _, want := range []string{"In o/r/.github/workflows/deploy.yml:", "id-token: write", "environment: prod", "uses: activout/setup-whiterabbit@", "server: https://wr.example", "rabbit -- "} {
 		if !strings.Contains(gh, want) {
 			t.Errorf("GitHub snippet lacks %q:\n%s", want, gh)
 		}
 	}
 	fj := workflowSnippet(&api.Binding{WorkflowRef: "o/r/.forgejo/workflows/deploy.yml"}, "https://wr.example")
-	if !strings.Contains(fj, "enable-openid-connect: true") || strings.Contains(fj, "id-token") {
-		t.Errorf("Forgejo snippet must use enable-openid-connect only:\n%s", fj)
+	if !strings.Contains(fj, "enable-openid-connect: true") || strings.Contains(fj, "id-token") ||
+		!strings.Contains(fj, "uses: https://github.com/activout/setup-whiterabbit@") {
+		t.Errorf("Forgejo snippet must use enable-openid-connect only, and the action by URL:\n%s", fj)
 	}
 }

@@ -106,8 +106,9 @@ A CI job does not request capabilities. It gets exactly those of the binding tha
 1. The job needs an OIDC token:
    - GitHub: `permissions: id-token: write`;
    - Forgejo: `enable-openid-connect: true` on the job (`permissions` has no effect).
-2. Set `RABBIT_SERVER` to the server URL. The token audience comes from the server.
-3. Install BunnyCLI and a pinned rabbit (`scripts/install-rabbit.sh <version>`), then run `rabbit -- …`.
+2. The server URL goes in `RABBIT_SERVER` (the action's `server:` input sets it). The token audience comes from the server.
+3. Install rabbit and its tested BunnyCLI with the action `activout/setup-whiterabbit@vX.Y.Z` (on Forgejo
+   `https://github.com/activout/setup-whiterabbit@vX.Y.Z`), input `server:` for `RABBIT_SERVER`, then run `rabbit -- …`.
 
 Complete workflows: `examples/ci/github-actions.yml` and `examples/ci/forgejo-actions.yml`. No secret goes into the repository.
 `rabbit admin bindings add` prints these lines for the new binding's workflow; copy them rather than writing your own.
@@ -120,7 +121,7 @@ Complete workflows: `examples/ci/github-actions.yml` and `examples/ci/forgejo-ac
 2. Propose one binding with exactly those capabilities and the workflow's ref and trigger events; get the user's
    confirmation, then run `rabbit admin bindings add`.
 3. Edit the workflow:
-   - add the OIDC permission and `RABBIT_SERVER` from the printed lines, and install BunnyCLI and a pinned rabbit;
+   - add the OIDC permission and the `setup-whiterabbit` step from the printed lines;
    - `bunny X` becomes `rabbit -- X`; curl calls become `rabbit -- api METHOD /path` (with `/mc` or `/database`);
    - remove `BUNNYNET_API_KEY` / `--api-key` / `AccessKey` from the workflow.
 4. Open the change as a PR. It runs only from the bound ref, so the user merges and runs it, then checks
