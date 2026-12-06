@@ -96,7 +96,7 @@ Not possible through rabbit:
 `rabbit admin audit --since 1h` (interactive session only) shows what was allowed or denied, with the reason, for the
 user and their CI bindings. A CI exchange denied as `no_matching_binding` has no owner yet, so it is not listed.
 
-BunnyCLI 0.22.0 drops the `/mc` and `/database` prefixes under `BUNNYNET_API_URL`. rabbit's forwarder restores them,
+BunnyCLI 0.22.0–0.24.0 drop the `/mc` and `/database` prefixes under `BUNNYNET_API_URL`. rabbit's forwarder restores them,
 so this is not an error, but `bunny api` calls must include the prefix (`api GET /mc/apps`).
 
 ## CI: GitHub Actions and Forgejo Actions

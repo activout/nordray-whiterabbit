@@ -187,7 +187,7 @@ func (f *Forwarder) logf(format string, args ...any) {
 }
 
 // databasePrefixes and mcPrefixes are the first path segments of the Bunny Database and Magic Containers APIs
-// (from BunnyCLI's OpenAPI specs). BunnyCLI 0.22.0 drops their /database and /mc prefixes when BUNNYNET_API_URL is
+// (from BunnyCLI's OpenAPI specs). BunnyCLI 0.22.0–0.24.0 drop their /database and /mc prefixes when BUNNYNET_API_URL is
 // set; MapPath puts them back. "/v1/pricing" belongs to the core API and is left alone.
 var (
 	databasePrefixes = []string{"/v1/config", "/v1/databases", "/v1/groups", "/v1/live", "/v2/"}

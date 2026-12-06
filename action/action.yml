@@ -26,7 +26,7 @@ runs:
       shell: sh
       env:
         RABBIT_VERSION: v0.6.0
-        TESTED_BUNNY_CLI_VERSION: 0.22.0 # the version this rabbit release is tested with; change it only here
+        TESTED_BUNNY_CLI_VERSION: 0.24.0 # the version this rabbit release is tested with; change it only here
         INPUT_SERVER: ${{ inputs.server }}
         INPUT_BUNNY_CLI_VERSION: ${{ inputs.bunny-cli-version }}
       run: |
