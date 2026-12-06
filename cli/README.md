@@ -48,7 +48,7 @@ overrides it, e.g. for a BunnyCLI security fix.
    - `--api-key` is refused.
 5. **Passed through unchanged:** stdin, stdout, stderr, signals and the exit code.
 
-**The `/database` and `/mc` prefixes.** BunnyCLI 0.22.0 drops them when `BUNNYNET_API_URL` is set. The forwarder restores them for the known Database and Magic Containers paths.
+**The `/database` and `/mc` prefixes.** BunnyCLI 0.22.0–0.24.0 drop them when `BUNNYNET_API_URL` is set. The forwarder restores them for the known Database and Magic Containers paths.
 
 **Fails closed.** These all stop rabbit before `bunny` starts:
 - no session, or an expired one;
