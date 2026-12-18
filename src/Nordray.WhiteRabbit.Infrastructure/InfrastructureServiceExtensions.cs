@@ -26,8 +26,9 @@ public static class InfrastructureServiceExtensions
         services.Configure<DatabaseOptions>(configuration.GetSection("Database"));
         services.AddSingleton<DatabaseConnectionFactory>();
 
-        // One connection per request, shared by every DAO in the request so they can share a transaction.
-        services.AddScoped<DbConnection>(sp => sp.GetRequiredService<DatabaseConnectionFactory>().Create());
+        // One connection per request, shared by every DAO in the request so they can share a transaction. Opened
+        // here, with retries, so a remote database that briefly refuses a connection does not fail the request.
+        services.AddScoped<DbConnection>(sp => sp.GetRequiredService<DatabaseConnectionFactory>().CreateOpen());
 
         AddDao<IUserRepository>(services);
         AddDao<ILoginCodeRepository>(services);
