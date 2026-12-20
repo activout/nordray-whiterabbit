@@ -14,7 +14,7 @@ public sealed class DatabaseInitializer(DatabaseConnectionFactory connections, I
         await new DatabaseMigrator(connection, loggerFactory.CreateLogger<DatabaseMigrator>()).MigrateAsync(ct);
 
         // Remove expired and old consumed codes to keep the table from growing unbounded.
-        var loginCodes = new DatabaseClientBuilder().With(new LibSqlGateway(connection)).Build<ILoginCodeRepository>();
+        var loginCodes = new DatabaseClientBuilder().With(new LibSqlGateway(connection, loggerFactory.CreateLogger<LibSqlGateway>())).Build<ILoginCodeRepository>();
         await loginCodes.DeleteExpiredAsync(DateTime.UtcNow.AddHours(-24));
     }
 }

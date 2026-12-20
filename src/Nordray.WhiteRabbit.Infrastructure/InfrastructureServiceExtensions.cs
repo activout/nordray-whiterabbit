@@ -4,6 +4,7 @@ using Activout.DatabaseClient.Implementation;
 using Activout.DatabaseClient.LibSql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nordray.WhiteRabbit.Core.Access;
 using Nordray.WhiteRabbit.Core.Services;
@@ -68,6 +69,6 @@ public static class InfrastructureServiceExtensions
 
     private static void AddDao<T>(IServiceCollection services) where T : class =>
         services.AddScoped(sp => new DatabaseClientBuilder()
-            .With(new LibSqlGateway(sp.GetRequiredService<DbConnection>()))
+            .With(new LibSqlGateway(sp.GetRequiredService<DbConnection>(), sp.GetRequiredService<ILogger<LibSqlGateway>>()))
             .Build<T>());
 }

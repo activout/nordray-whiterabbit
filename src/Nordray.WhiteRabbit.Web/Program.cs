@@ -322,6 +322,13 @@ var signInPolicy = app.Services.GetRequiredService<SignInPolicy>();
 if (!signInPolicy.AllowsAnyone)
     app.Logger.LogWarning("Access:AllowedEmails and Access:AllowedDomains are empty: nobody can sign in.");
 
+// The libSQL provider blocks a thread-pool thread while it opens a connection, so the pool's starting size matters
+// under bursts. ProcessorCount follows a container's CPU limit, unlike nproc.
+ThreadPool.GetMinThreads(out var minWorkerThreads, out var minIoThreads);
+app.Logger.LogInformation(
+    "{ProcessorCount} processors; thread pool minimum {MinWorkerThreads} worker and {MinIoThreads} I/O threads",
+    Environment.ProcessorCount, minWorkerThreads, minIoThreads);
+
 
 // Ensure the database schema exists before serving requests
 await app.Services.GetRequiredService<DatabaseInitializer>().InitializeAsync();
