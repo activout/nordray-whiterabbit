@@ -2,7 +2,8 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Shared build settings (target framework, warnings as errors) apply to every project.
-COPY Directory.Build.props ./
+COPY Directory.Build.props nuget.config ./
+COPY test-packages/ test-packages/
 COPY src/Nordray.WhiteRabbit.Core/Nordray.WhiteRabbit.Core.csproj                         src/Nordray.WhiteRabbit.Core/
 COPY src/Nordray.WhiteRabbit.Bunny/Nordray.WhiteRabbit.Bunny.csproj                       src/Nordray.WhiteRabbit.Bunny/
 COPY src/Nordray.WhiteRabbit.Infrastructure/Nordray.WhiteRabbit.Infrastructure.csproj     src/Nordray.WhiteRabbit.Infrastructure/
