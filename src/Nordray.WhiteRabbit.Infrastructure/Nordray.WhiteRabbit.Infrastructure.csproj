@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Activout.DatabaseClient" Version="5.3.0" />
-    <PackageReference Include="Activout.DatabaseClient.LibSql" Version="5.3.0" />
+    <PackageReference Include="Activout.DatabaseClient" Version="5.3.1" />
+    <PackageReference Include="Activout.DatabaseClient.LibSql" Version="5.3.1" />
     <PackageReference Include="Mailjet.Api" Version="4.0.0" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
   </ItemGroup>
