@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using Nordray.WhiteRabbit.Core;
 using Nordray.WhiteRabbit.Core.Sites;
 using Yarp.ReverseProxy.Forwarder;
@@ -14,7 +15,8 @@ namespace Nordray.WhiteRabbit.Web.Proxy;
 /// Sites:
 /// <list type="bullet">
 /// <item>A zone addressed by ID is read upstream with the owner's key; one outside the scope is "not found".</item>
-/// <item>A create must name a zone of one of the caller's sites, and a pull zone must use that site's storage zone.</item>
+/// <item>A create must name a zone of one of the caller's sites, and a pull zone must use that site's storage zone.
+/// With <see cref="SitesOptions.EuOnlyRouting"/>, a new pull zone also gets EU-only routing.</item>
 /// <item>Granted through a sites.* capability instead of pullzone.*, only the operation's site body fields are accepted.</item>
 /// <item>A storage request gets the zone's own password and region host, looked up by zone name. The caller only ever
 /// sees the redaction placeholder in place of the password.</item>
@@ -24,7 +26,7 @@ namespace Nordray.WhiteRabbit.Web.Proxy;
 /// is within the scope.
 /// Lists are filtered to the scope after the response (<see cref="SiteResponses"/>).
 /// </summary>
-public sealed class ScopePolicy(IForwarderHttpClientFactory clients, IMemoryCache cache)
+public sealed class ScopePolicy(IForwarderHttpClientFactory clients, IMemoryCache cache, IOptions<SitesOptions> sites)
 {
     /// <summary>The checked upstream URI of a storage request, e.g. https://se.storage.bunnycdn.com/zone/path.</summary>
     public const string StorageUriItem = "bunny.storage-uri";
@@ -138,6 +140,13 @@ public sealed class ScopePolicy(IForwarderHttpClientFactory clients, IMemoryCach
                         await Refuse(ctx, 403, "site_not_in_scope",
                             """{"error":"site_not_in_scope","detail":"A site's pull zone must use that site's own storage zone as its origin."}""");
                         return;
+                    }
+                    if (sites.Value.EuOnlyRouting)
+                    {
+                        body!["RoutingFilters"] = new JsonArray("eu");
+                        var bytes = JsonSerializer.SerializeToUtf8Bytes(body);
+                        ctx.Request.Body = new MemoryStream(bytes);
+                        ctx.Request.ContentLength = bytes.Length;
                     }
                 }
                 break;
