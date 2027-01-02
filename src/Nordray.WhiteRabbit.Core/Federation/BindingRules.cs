@@ -16,6 +16,11 @@ namespace Nordray.WhiteRabbit.Core.Federation;
 /// job comes from a branch in the repository itself; it may have changed its own workflow, which is why it can never
 /// reach anything but its own PR's site and app.
 /// </para>
+/// <para>
+/// A preview cleanup binding has the same prefixes but other events, such as <c>push</c> and <c>schedule</c>, and an
+/// exact ref. It reaches the previews of every PR, only to read and delete them. It exists because the job of a merged
+/// pull request runs on the merge commit or the base branch: its token does not say which PR it was.
+/// </para>
 /// </summary>
 public static class BindingRules
 {
@@ -47,8 +52,21 @@ public static class BindingRules
         "mc.deploy", "mc.env", "mc.manage",
     };
 
-    /// <summary>A binding for pull_request jobs: it has a site prefix, an app prefix, or both.</summary>
-    public static bool IsPullRequestBinding(WorkloadBinding b) => b.SitePrefix is not null || b.AppPrefix is not null;
+    /// <summary>The capabilities a preview cleanup binding may hold. <c>ScopePolicy</c> also refuses creates and updates.</summary>
+    public static readonly IReadOnlySet<string> CleanupCapabilities = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "sites.read", "sites.manage", "mc.read", "mc.manage",
+    };
+
+    /// <summary>A binding for pull request previews: it has a site prefix, an app prefix, or both.</summary>
+    public static bool IsPreviewBinding(WorkloadBinding b) => b.SitePrefix is not null || b.AppPrefix is not null;
+
+    /// <summary>A preview binding for pull_request jobs; each reaches its own PR's preview.</summary>
+    public static bool IsPullRequestBinding(WorkloadBinding b) =>
+        IsPreviewBinding(b) && NameList.Parse(b.EventNames).Contains(PullRequestEvent);
+
+    /// <summary>A preview binding for other jobs, which read and delete the previews of every PR.</summary>
+    public static bool IsCleanupBinding(WorkloadBinding b) => IsPreviewBinding(b) && !IsPullRequestBinding(b);
 
     public static readonly IReadOnlyList<string> DefaultEvents = ["push", "workflow_dispatch"];
 
@@ -122,10 +140,12 @@ public static class BindingRules
 
     /// <summary>
     /// The sites a session from this binding and identity may touch: the PR's preview site for a pull request binding,
-    /// else the binding's sites (none when it has no sites.* capability).
+    /// every preview site (<see cref="SiteScope.AllPreviews"/>) for a preview cleanup binding, else the binding's sites (none when it has no sites.* capability).
     /// </summary>
     public static IReadOnlyList<string> SitesFor(WorkloadBinding b, WorkloadIdentity id)
     {
+        if (IsCleanupBinding(b))
+            return b.SitePrefix is not null ? [SiteScope.AllPreviews(b.SitePrefix)] : [];
         if (IsPullRequestBinding(b))
             return b.SitePrefix is not null && SiteScope.PullRequestNumber(id.Ref) is { } number ? [b.SitePrefix + number] : [];
         return NameList.Parse(b.Sites).Order(StringComparer.Ordinal).ToList();
@@ -133,10 +153,12 @@ public static class BindingRules
 
     /// <summary>
     /// The apps a session from this binding and identity may touch: the PR's app for a pull request binding (none
-    /// without an app prefix), else the binding's apps. Null: the binding names no apps, so mc.* stays account-wide.
+    /// without an app prefix), every preview app for a preview cleanup binding, else the binding's apps. Null: the binding names no apps, so mc.* stays account-wide.
     /// </summary>
     public static IReadOnlyList<string>? AppsFor(WorkloadBinding b, WorkloadIdentity id)
     {
+        if (IsCleanupBinding(b))
+            return b.AppPrefix is not null ? [SiteScope.AllPreviews(b.AppPrefix)] : [];
         if (IsPullRequestBinding(b))
             return b.AppPrefix is not null && SiteScope.PullRequestNumber(id.Ref) is { } number ? [b.AppPrefix + number] : [];
         var apps = NameList.Parse(b.Apps);
@@ -180,13 +202,24 @@ public static class BindingRules
         if (b.AppPrefix is not null && !AppScope.IsAppPrefix(b.AppPrefix))
             errors.Add($"app_prefix must be 2 to {AppScope.MaxAppNameLength - SiteScope.MaxPullRequestDigits} lowercase letters, digits and dashes, starting with a letter or digit, e.g. 'example-app-pr-'");
 
-        if (IsPullRequestBinding(b))
+        if (IsPreviewBinding(b))
         {
-            const string what = "a pull request binding (site_prefix, app_prefix)";
+            var isCleanup = IsCleanupBinding(b);
+            var what = isCleanup
+                ? "a preview cleanup binding (site_prefix, app_prefix without the pull_request event)"
+                : "a pull request binding (site_prefix, app_prefix)";
             if (sites.Count > 0 || apps.Count > 0) errors.Add($"{what} cannot also name sites or apps");
-            if (b.Ref.Length > 0 || b.RefPrefix is not null) errors.Add($"{what} has no ref or ref_prefix: pull request refs differ per PR");
-            if (events.Count != 1 || !events.Contains(PullRequestEvent))
-                errors.Add($"{what} accepts exactly the pull_request event");
+            if (isCleanup)
+            {
+                if (b.Ref.Length == 0) errors.Add($"{what} needs an exact ref, e.g. refs/heads/main: it reaches the previews of every PR");
+                foreach (var c in capabilities.Where(c => !CleanupCapabilities.Contains(c)))
+                    errors.Add($"{what} only reads and deletes: it may hold {string.Join(", ", CleanupCapabilities)}, not '{c}'");
+            }
+            else
+            {
+                if (b.Ref.Length > 0 || b.RefPrefix is not null) errors.Add($"{what} has no ref or ref_prefix: pull request refs differ per PR");
+                if (events.Count != 1) errors.Add($"{what} accepts exactly the pull_request event");
+            }
             foreach (var c in capabilities)
             {
                 if (SiteCapabilities.Contains(c) ? b.SitePrefix is null : !AppCapabilities.Contains(c) || b.AppPrefix is null)

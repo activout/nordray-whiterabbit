@@ -14,6 +14,21 @@ public sealed partial class SiteScope
 
     private SiteScope(IEnumerable<string> sites) => _sites = sites.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// The scope entry for every pull request's preview of a prefix: <c>example-site-pr-*</c> is <c>example-site-pr-</c>
+    /// and a PR number, nothing else. Never a valid site or app name, so it cannot be confused with one.
+    /// </summary>
+    public static string AllPreviews(string prefix) => prefix + "*";
+
+    /// <summary>Whether a scope covers every preview of a prefix. Such a scope may only read and delete.</summary>
+    public static bool HasAllPreviews(IEnumerable<string> entries) => entries.Any(e => e.EndsWith('*'));
+
+    /// <summary>Whether a site or app name is one of the entries, or a preview of an <see cref="AllPreviews"/> entry.</summary>
+    internal static bool Matches(HashSet<string> entries, string name) =>
+        entries.Contains(name)
+        || entries.Any(e => e.EndsWith('*') && name.StartsWith(e[..^1], StringComparison.Ordinal)
+            && PullNumber().IsMatch(name.AsSpan(e.Length - 1)));
+
     /// <summary>Every site on the account (a human session, or a binding that also holds pullzone.*).</summary>
     public static readonly SiteScope? Unrestricted = null;
 
@@ -22,7 +37,7 @@ public sealed partial class SiteScope
     public IReadOnlyCollection<string> Sites => _sites;
 
     /// <summary>Whether a storage zone or pull zone name belongs to one of the sites.</summary>
-    public bool Contains(string? zoneName) => SiteOf(zoneName) is { } site && _sites.Contains(site);
+    public bool Contains(string? zoneName) => SiteOf(zoneName) is { } site && Matches(_sites, site);
 
     /// <summary>The site a zone name belongs to, or null when it is not a site zone.</summary>
     public static string? SiteOf(string? zoneName)
@@ -74,4 +89,7 @@ public sealed partial class SiteScope
 
     [GeneratedRegex("^refs/pull/(?<number>[1-9][0-9]{0,9})/(head|merge)$", RegexOptions.CultureInvariant)] // at most MaxPullRequestDigits
     private static partial Regex PullRef();
+
+    [GeneratedRegex(@"^[1-9][0-9]{0,9}\z", RegexOptions.CultureInvariant)] // at most MaxPullRequestDigits
+    private static partial Regex PullNumber();
 }

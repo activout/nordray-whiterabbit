@@ -309,6 +309,37 @@ public class SitesTests : CliFederationTests
     }
 
     [Fact]
+    public async Task CleanupJob_ListsAndDeletesPreviews_AndNothingElse()
+    {
+        FakeAccount();
+        const string workflowRef = "acme/example-site/.github/workflows/deploy-cleanup.yml@refs/heads/main";
+        var (created, problems) = await CreateBindingAsync(await HumanSessionAsync(), new BindingBody(
+            "codebahn", "acme/example-site", null, "refs/heads/main", workflowRef,
+            Events: ["push", "schedule"], Capabilities: ["sites.read", "sites.manage"], SitePrefix: "example-site-pr-"));
+        Assert.True(created == HttpStatusCode.Created, problems.ToString());
+        var claims = IdentityTokens.ForgejoClaims(repository: "acme/example-site", @ref: "refs/heads/main");
+        claims["workflow_ref"] = workflowRef;
+        var (status, body) = await ExchangeAsync(ForgejoToken(claims));
+        Assert.True(status == HttpStatusCode.OK, body.ToString());
+        var key = await CredentialAsync(body.GetProperty("access_token").GetString()!);
+
+        var zones = await (await SendAsync(HttpMethod.Get, "/proxy/api.bunny.net/storagezone", key)).Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(PreviewZone, zones);
+        Assert.DoesNotContain(ProdZone, zones);
+        Assert.DoesNotContain(OtherZone, zones);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/pullzone/11", key)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/storagezone/101", key)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/pullzone/10", key)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/storagezone/100", key)).StatusCode);
+
+        // sites.manage also covers creating sites; a cleanup binding may not.
+        var create = await SendAsync(HttpMethod.Post, "/proxy/api.bunny.net/storagezone", key, """{"Name":"sites-example-site-pr-7-dddddd","Region":"SE"}""");
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        Assert.Contains("cleanup_only", await create.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task PullRequestFromAnotherWorkflow_IsDenied()
     {
         FakeAccount();

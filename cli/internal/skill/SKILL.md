@@ -129,17 +129,20 @@ Complete workflows: `examples/ci/github-actions.yml` and `examples/ci/forgejo-ac
 
 Things that trip up a move (`docs/migrating.md` in the repository has the full recipes):
 - **Preview apps for pull requests.** The same for Magic Containers: a pull request binding with
-  `--app-prefix NAME-pr-` and `mc.read` + `mc.manage` lets each PR create or replace `NAME-pr-<N>`; the cleanup job
+  `--app-prefix NAME-pr-` and `mc.read` + `mc.manage` lets each PR create or replace `NAME-pr-<N>`; a cleanup job
+  with a cleanup binding (below)
   deletes the app's CDN pull zone first (`containerTemplates[0].endpoints[0].pullZoneId`), then the app. Drop
   `bunny whoami` steps from such workflows: `account.read` is not allowed on a pull request binding.
 - **Preview sites for pull requests.** Like Firebase Hosting's preview channels: each PR gets its own temporary site
-  `NAME-pr-<N>` at its own URL, deployed on every push and deleted when the PR closes, so reviewers see the result
+  `NAME-pr-<N>` at its own URL, deployed on every push and deleted after the PR closes, so reviewers see the result
   before merging. The PR's jobs use a pull request binding (`--site-prefix NAME-pr-`), which reaches only that one
   site, so the job needs no key and cannot touch production. Fork PRs get no token, so no preview.
 - **Bunny Sites.** Replace `BunnyWay/actions/deploy-site` (it takes the key) with
   `rabbit -- sites deploy DIR --site NAME --force --output json` (`.production` is the URL, `.id` the deploy ID).
   Production: a binding with `--site NAME` and `sites.read` + `sites.deploy`. Previews and their cleanup: one
   binding per workflow with `--site-prefix NAME-pr-`; previews need `sites.manage` to create, cleanup to delete.
+  Cleanup must run on `main` (`push` and `schedule`) with a cleanup binding, **not** on `pull_request` `closed`: after
+  a merge that job's token does not name its PR and is refused. Recipe: `docs/migrating.md`.
 - **Deploys.** A "create or update the app" step (`POST /mc/apps`, `PUT /mc/apps/{id}` with the whole app, often with
   environment values from CI secrets) needs `mc.manage`. Usually better: `mc.read` + `mc.deploy`, and patch only the
   image (`PATCH /mc/apps/{id}/containers/{cid}` with `imageTag`, `imageRegistryId`, `imageNamespace`, `imageName`);
@@ -195,6 +198,8 @@ rabbit admin bindings rm 3
   `<prefix><PR number>`. It can be combined with `--site-prefix` in one binding.
 - `--site-prefix PREFIX` makes a pull request binding: only `pull_request` jobs (the default event then), no `--ref`, only
   `sites.*`, and each job reaches exactly the site `<prefix><PR number>`. Fork PRs get no OIDC token at all.
+- A prefix with `--ref refs/heads/main` and `--event push --event schedule` makes a cleanup binding: it reaches every
+  `<prefix><PR number>`, only to read and delete (`sites.read`, `sites.manage`, `mc.read`, `mc.manage`).
 - GitHub only: `--environment` and `--job-workflow-ref` narrow the binding further.
 - **There is no edit.** To change a binding, `rm` the old one and add the new one; two bindings that both match a job
   are refused as ambiguous.

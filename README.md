@@ -112,13 +112,13 @@ Account-wide settings (DNS, other pull zones, Shield, logs) stay with your own `
 
 Every pull request can get its own temporary copy of a Bunny Site, at its own URL, before anything is merged, like
 Firebase Hosting's preview channels or Netlify's deploy previews. The PR's job creates `example-site-pr-<N>` on its
-first run, deploys every push to it and posts the URL on the PR; closing the PR deletes the site. Reviewers look at the
+first run, deploys every push to it and posts the URL on the PR; a cleanup job deletes the site once the PR is closed. Reviewers look at the
 real result, not a screenshot, and production is never touched.
 
 Until now that meant giving every PR job the account key. With White Rabbit it takes a **pull request binding**
 (`--site-prefix example-site-pr-`): each `pull_request` job reaches exactly one site, `<prefix><PR number>`, with the
 number taken from the job's own OIDC token. A PR job can change its own workflow, but it still reaches nothing except
-its own preview. Pull requests from forks get no OIDC token on GitHub or Forgejo, so they never get a preview.
+its own preview. Pull requests from forks get no OIDC token on GitHub or Forgejo, so they never get a preview. Cleanup runs on `main` with its own binding, which can only read and delete previews.
 The same works for a Magic Containers app (`--app-prefix example-app-pr-`): each PR gets its own app with the PR's
 image. Bindings and workflow steps: [preview sites](docs/migrating.md#bunny-sites-and-preview-sites),
 [preview apps](docs/migrating.md#preview-apps-for-pull-requests).

@@ -42,8 +42,9 @@ rabbit admin bindings add --issuer codebahn --repository acme/example-site --wor
 # Previews: each pull request creates and updates example-site-pr-<N>.
 rabbit admin bindings add --issuer codebahn --repository acme/example-site --workflow .github/workflows/deploy-preview.yml \
   --site-prefix example-site-pr- --capability sites.read --capability sites.deploy --capability sites.manage --description "example-site previews"
-# Cleanup: closing the pull request deletes its preview.
-rabbit admin bindings add --issuer codebahn --repository acme/example-site --workflow .github/workflows/deploy-cleanup.yml \
+# Cleanup: a job on main deletes the previews of closed pull requests. It can only read and delete previews.
+rabbit admin bindings add --issuer codebahn --repository acme/example-site --ref refs/heads/main \
+  --workflow .github/workflows/deploy-cleanup.yml --event push --event schedule --event workflow_dispatch \
   --site-prefix example-site-pr- --capability sites.read --capability sites.manage --description "example-site preview cleanup"
 ```
 
@@ -56,12 +57,31 @@ URL=$(rabbit -- sites deploy dist --site "$SITE" --force --output json | jq -r .
 # then post or update "$URL" as a PR comment with the job's own token
 ```
 
-The cleanup job (`on: pull_request`, type `closed`):
+The cleanup job runs on `push` to `main` and on a `schedule`, not when a pull request closes: after a merge, such a job
+runs on the merge commit (Forgejo) or the base branch (GitHub), so its token does not say which pull request it was and
+White Rabbit refuses it. The schedule also catches pull requests closed without a merge.
+
+```yaml
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+```
 
 ```sh
-SITE="example-site-pr-$PR_NUMBER"
-if rabbit -- sites show "$SITE" > /dev/null 2>&1; then rabbit -- sites delete "$SITE" --force; fi
+set -euo pipefail
+PREFIX=example-site-pr-
+sites=$(rabbit -- sites list --output json | jq -r --arg p "$PREFIX" '.[].name | select(startswith($p))')
+for site in $sites; do
+  # API_URL, REPO and TOKEN are github.api_url, github.repository and the job's own token.
+  state=$(curl -fsS -H "Authorization: token $TOKEN" "$API_URL/repos/$REPO/pulls/${site#"$PREFIX"}" | jq -r .state)
+  if [ "$state" = closed ]; then rabbit -- sites delete "$site" --force; fi
+done
 ```
+
+Don't hide errors with `2>/dev/null`: a refused job then looks like a site that does not exist.
 
 Production is the same `sites deploy` with `--site example-site`.
 
@@ -74,19 +94,20 @@ Production is the same `sites deploy` with `--site example-site`.
 ## Preview apps for pull requests
 
 The same as preview sites, for a Magic Containers app: each PR creates or replaces its own app `example-app-pr-<N>`
-with the PR's image, and closing the PR deletes it. The production deploy names its app.
+with the PR's image, and a cleanup job on `main` deletes it once the PR is closed (as for preview sites, above). The production deploy names its app.
 
 ```sh
 rabbit admin bindings add --issuer codebahn --repository acme/example-app --workflow .github/workflows/deploy.yml \
   --app example-app-master --capability mc.read --capability mc.manage --description "example-app production"
 rabbit admin bindings add --issuer codebahn --repository acme/example-app --workflow .github/workflows/deploy.yml \
   --app-prefix example-app-pr- --capability mc.read --capability mc.manage --description "example-app previews"
-rabbit admin bindings add --issuer codebahn --repository acme/example-app --workflow .github/workflows/cleanup.yml \
+rabbit admin bindings add --issuer codebahn --repository acme/example-app --ref refs/heads/main \
+  --workflow .github/workflows/cleanup.yml --event push --event schedule --event workflow_dispatch \
   --app-prefix example-app-pr- --capability mc.read --capability mc.manage --description "example-app preview cleanup"
 ```
 
 One workflow may serve both production (`push` of a tag) and previews (`pull_request`): the two bindings never match
-the same job. Cleanup deletes the app's CDN pull zone **before** the app, because the pull zone can only be checked
+the same job. For each closed pull request, cleanup deletes the app's CDN pull zone **before** the app, because the pull zone can only be checked
 against its app while the app exists:
 
 ```sh

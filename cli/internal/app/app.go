@@ -862,13 +862,13 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 				fmt.Fprintf(a.Stdout, "    sites: %s\n", strings.Join(b.Sites, ","))
 			}
 			if b.SitePrefix != "" {
-				fmt.Fprintf(a.Stdout, "    pull request sites: %s<PR number>\n", b.SitePrefix)
+				fmt.Fprintf(a.Stdout, "    %s sites: %s<PR number>\n", previewKind(&b), b.SitePrefix)
 			}
 			if len(b.Apps) > 0 {
 				fmt.Fprintf(a.Stdout, "    apps: %s\n", strings.Join(b.Apps, ","))
 			}
 			if b.AppPrefix != "" {
-				fmt.Fprintf(a.Stdout, "    pull request apps: %s<PR number>\n", b.AppPrefix)
+				fmt.Fprintf(a.Stdout, "    %s apps: %s<PR number>\n", previewKind(&b), b.AppPrefix)
 			}
 		}
 		return 0, nil
@@ -892,8 +892,8 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 		fs.Var(&caps, "capability", "capability to grant, repeatable")
 		fs.Var(&sites, "site", "Bunny Site the sites.* capabilities reach, repeatable")
 		fs.Var(&apps, "app", "Magic Containers app the mc.* capabilities reach, repeatable (without any: every app)")
-		fs.StringVar(&b.AppPrefix, "app-prefix", "", "pull request binding: pull_request jobs reach only the app <prefix><PR number>, e.g. example-app-pr-")
-		fs.StringVar(&b.SitePrefix, "site-prefix", "", "pull request binding: pull_request jobs reach only the site <prefix><PR number>, e.g. example-site-pr-")
+		fs.StringVar(&b.AppPrefix, "app-prefix", "", "pull request binding: pull_request jobs reach only the app <prefix><PR number>, e.g. example-app-pr-; with --ref and other events, a cleanup binding that reads and deletes every such app")
+		fs.StringVar(&b.SitePrefix, "site-prefix", "", "pull request binding: pull_request jobs reach only the site <prefix><PR number>, e.g. example-site-pr-; with --ref and other events, a cleanup binding that reads and deletes every such site")
 		fs.StringVar(&b.Description, "description", "", "free text")
 		if err := fs.Parse(args); err != nil {
 			return 2, usageError{err.Error()}
@@ -931,6 +931,14 @@ func (a *App) bindings(ctx context.Context, sub string, args []string) (int, err
 		return 0, nil
 	}
 	return 2, usageError{"usage: rabbit admin bindings list | add ... | rm ID"}
+}
+
+// previewKind tells a pull request binding (each job its own PR's preview) from a cleanup binding (every preview).
+func previewKind(b *api.Binding) string {
+	if slices.Contains(b.Events, "pull_request") {
+		return "pull request"
+	}
+	return "cleanup of preview"
 }
 
 // describeRef is the refs a binding accepts, for humans.
