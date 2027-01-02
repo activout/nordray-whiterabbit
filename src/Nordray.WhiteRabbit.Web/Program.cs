@@ -64,6 +64,7 @@ builder.Services.AddScoped<SecurityAudit>();
 builder.Services.AddSingleton<BunnyProxyGate>();
 builder.Services.AddSingleton<ProxyRequestBodyPolicy>();
 builder.Services.AddMemoryCache();
+builder.Services.Configure<SitesOptions>(configuration.GetSection("Sites"));
 builder.Services.AddSingleton<ScopePolicy>();
 builder.Services.AddHttpContextAccessor();
 

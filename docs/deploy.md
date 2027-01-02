@@ -36,6 +36,7 @@ Non-secret settings:
 | `Federation:Issuers` | Trusted CI issuers, each `Name`, `Kind` (`GitHub` or `Forgejo`) and exact `Url`. Empty disables CI federation |
 | `Federation:MaxTokenLifetime` | Longest accepted CI token lifetime (default 2 hours) |
 | `Cli:*Lifetime` | Login code, human session, workload session and credential lifetimes |
+| `Sites:EuOnlyRouting` | `true` makes every site created through White Rabbit send its traffic only through bunny.net's servers in the EU ([routing filter](https://bunny.net/docs/cdn/performance/routing-filters)), PR previews included. Visitors outside the EU get slower pages. Existing sites are not changed. Default `false` |
 
 See [`.env.example`](../.env.example) for a full template.
 

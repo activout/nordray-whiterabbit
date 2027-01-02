@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using RichardSzalay.MockHttp;
 
 namespace Nordray.WhiteRabbit.Tests.Integration;
@@ -261,6 +263,27 @@ public class SitesTests : CliFederationTests
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/pullzone/11", key)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/storagezone/101", key)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Delete, "/proxy/api.bunny.net/storagezone/100", key)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NewSitesPullZone_IsRoutedThroughTheEuOnly_WhenTheServerSaysSo(bool isEuOnly)
+    {
+        // Before the first site request, when the option is read.
+        _factory.Services.GetRequiredService<IConfiguration>()["Sites:EuOnlyRouting"] = isEuOnly.ToString();
+        var (_, key, _) = await PreviewKeyAsync();
+        const string create = """{"Name":"sites-example-site-pr-7-eeeeee","StorageZoneId":101,"OriginType":2,"EnableGeoZoneUS":true}""";
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, "/proxy/api.bunny.net/pullzone", key, create)).StatusCode);
+
+        var expected = JsonNode.Parse(create)!.AsObject();
+        if (isEuOnly) expected["RoutingFilters"] = new JsonArray("eu");
+        Assert.Equal(HttpMethod.Post, _upstreamRequests[^1].Method);
+        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(_upstreamBodies[^1])), _upstreamBodies[^1]);
+        // The caller cannot choose the routing, not even when creating the site.
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(HttpMethod.Post, "/proxy/api.bunny.net/pullzone", key,
+            """{"Name":"sites-example-site-pr-7-eeeeee","StorageZoneId":101,"OriginType":2,"RoutingFilters":["all"]}""")).StatusCode);
     }
 
     [Fact]
