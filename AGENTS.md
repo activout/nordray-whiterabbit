@@ -147,6 +147,8 @@ White Rabbit uses capability-based authorisation. There is no policy engine and 
 
 **Pull request bindings** (`--site-prefix example-site-pr-` and/or `--app-prefix example-app-pr-`) are the only bindings that accept `pull_request`, and nothing else: no ref, exactly the `pull_request` event, no ref prefix, only `sites.*` with a site prefix and `mc.*` with an app prefix. The session's one site and/or one app is `<prefix><PR number>`, taken from the token's ref (`refs/pull/N/head` on Forgejo, `/merge` on GitHub). Fork PRs get no OIDC token from GitHub or Forgejo. A PR job may have changed its own workflow, so it must never reach anything but its own preview site.
 
+**Preview cleanup bindings** have the same prefixes but an exact ref and other events (`push`, `schedule`), never `pull_request`. Their session's scope is `<prefix>*` (`SiteScope.AllPreviews`): the prefix and any PR number. They hold only `sites.read`, `sites.manage`, `mc.read` and `mc.manage`, and `ScopePolicy` refuses everything but GET and DELETE (`cleanup_only`). They exist because the job of a merged PR runs on the merge commit (Forgejo) or the base branch (GitHub), so its token does not name the PR.
+
 **Deny by default.** If a route is not in the registry, return `404 Not Found`. If a route is in the registry but the client lacks the required capability, return `403 Forbidden`.
 
 **RequiresAuthenticationOnly:** Some endpoints require only a valid virtual credential, not a specific capability. They still pass through White Rabbit and still return 401 without a credential.

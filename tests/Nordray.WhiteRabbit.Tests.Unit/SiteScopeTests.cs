@@ -179,6 +179,56 @@ public class PullRequestBindingTests
         Assert.Null(BindingRules.Match(push, [binding]).Binding);
     }
 
+    private static WorkloadBinding Cleanup() => Preview() with
+    {
+        Ref = "refs/heads/main",
+        WorkflowRef = "acme/site/.github/workflows/deploy-cleanup.yml@refs/heads/main",
+        EventNames = "push schedule",
+        Capabilities = "sites.read sites.manage",
+    };
+
+    [Theory]
+    [InlineData("push", "refs/heads/main", true)]
+    [InlineData("schedule", "refs/heads/main", true)]
+    [InlineData("push", "refs/heads/feature", false)]
+    [InlineData("pull_request", "refs/pull/12/head", false)]
+    public void CleanupBinding_MatchesOnlyItsOwnEventsAndRef(string eventName, string reference, bool isMatch)
+    {
+        var job = PullRequest(reference, "deploy-cleanup.yml") with { EventName = eventName };
+        Assert.Equal(isMatch, BindingRules.Match(job, [Cleanup()]).Binding is not null);
+    }
+
+    [Theory]
+    [InlineData("sites-site-pr-12-abc123", true)]
+    [InlineData("sites-site-pr-7-abc123", true)]
+    [InlineData("sites-site-abc123", false)]
+    [InlineData("sites-site-pr-abc123", false)]
+    [InlineData("sites-site-pr-x-abc123", false)]
+    [InlineData("sites-site-pr-12-x-abc123", false)]
+    [InlineData("sites-other-site-pr-12-abc123", false)]
+    public void CleanupBinding_ReachesEveryPreview_AndNothingElse(string zone, bool isReached) =>
+        Assert.Equal(isReached, SiteScope.Of(BindingRules.SitesFor(Cleanup(), PullRequest())).Contains(zone));
+
+    [Fact]
+    public void CleanupBinding_ReachesThePreviewAppsOfItsAppPrefix_OrNone()
+    {
+        Assert.Equal([], BindingRules.AppsFor(Cleanup(), PullRequest()));
+        var apps = AppScope.Of(BindingRules.AppsFor(Cleanup() with { AppPrefix = "app-pr-" }, PullRequest())!);
+        Assert.True(AppScope.Allows(apps, "app-pr-12"));
+        Assert.False(AppScope.Allows(apps, "app-master"));
+        Assert.False(AppScope.Allows(apps, "app-pr-12-db"));
+    }
+
+    [Fact]
+    public void CleanupBinding_NeedsAnExactRef_AndOnlyReadsAndDeletes()
+    {
+        Assert.Empty(BindingRules.Validate(Cleanup(), IssuerKind.Forgejo, Known));
+        var anyRef = Cleanup() with { Ref = "", WorkflowRef = "acme/site/.github/workflows/deploy-cleanup.yml" };
+        Assert.NotEmpty(BindingRules.Validate(anyRef, IssuerKind.Forgejo, Known));
+        Assert.NotEmpty(BindingRules.Validate(anyRef with { RefPrefix = "refs/heads/" }, IssuerKind.Forgejo, Known));
+        Assert.NotEmpty(BindingRules.Validate(Cleanup() with { Capabilities = "sites.read sites.deploy" }, IssuerKind.Forgejo, Known));
+    }
+
     [Fact]
     public void Apps_ForAPullRequestBinding_AreItsPrsApp_OrNone()
     {

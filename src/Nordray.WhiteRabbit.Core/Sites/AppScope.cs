@@ -5,7 +5,7 @@ namespace Nordray.WhiteRabbit.Core.Sites;
 /// <summary>
 /// Which Magic Containers apps a caller may touch, by exact app name. A binding without apps keeps the account-wide
 /// mc.* capabilities (null scope); a binding with <c>--app</c>, and every pull request binding with
-/// <c>--app-prefix</c>, reaches only its apps.
+/// <c>--app-prefix</c>, reaches only its apps. A preview cleanup binding reaches every preview of its prefix.
 /// </summary>
 public sealed partial class AppScope
 {
@@ -19,7 +19,7 @@ public sealed partial class AppScope
 
     /// <summary>Whether the app may be touched: any app when the scope is null, else only the scope's (exact name).</summary>
     public static bool Allows(AppScope? scope, string? appName) =>
-        appName is not null && (scope is null || scope._apps.Contains(appName));
+        appName is not null && (scope is null || SiteScope.Matches(scope._apps, appName));
 
     /// <summary>Lowercase letters, digits and dashes, as Magic Containers app names are used here (e.g. example-app-pr-12).</summary>
     public static bool IsAppName(string? name) => name is not null && AppName().IsMatch(name);

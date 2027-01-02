@@ -82,6 +82,12 @@ public sealed class ScopePolicy(IForwarderHttpClientFactory clients, IMemoryCach
     /// <summary>Runs <paramref name="next"/> when the request stays within the scope, or writes an error and stops.</summary>
     public async Task InvokeAsync(HttpContext ctx, RouteModel route, Func<Task> next)
     {
+        if (IsCleanup(ctx) && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsDelete(ctx.Request.Method))
+        {
+            await Refuse(ctx, 403, "cleanup_only",
+                """{"error":"cleanup_only","detail":"A preview cleanup binding only reads and deletes previews."}""");
+            return;
+        }
         if (ctx.Items[BunnyProxyGate.AppAccessItem] is AppAccess appAccess && !await CheckAppAsync(ctx, route, appAccess))
             return;
         if (ctx.Items[BunnyProxyGate.SiteAccessItem] is not SiteAccess access)
@@ -182,6 +188,11 @@ public sealed class ScopePolicy(IForwarderHttpClientFactory clients, IMemoryCach
         }
         await next();
     }
+
+    /// <summary>Whether the caller's scope is every preview of a prefix (a preview cleanup binding).</summary>
+    private static bool IsCleanup(HttpContext ctx) =>
+        (ctx.Items[BunnyProxyGate.SiteAccessItem] is SiteAccess { Scope: { } s } && SiteScope.HasAllPreviews(s.Sites))
+        || (ctx.Items[BunnyProxyGate.AppAccessItem] is AppAccess { Scope: { } a } && SiteScope.HasAllPreviews(a.Apps));
 
     /// <summary>True when the request stays within the app scope; otherwise writes the refusal.</summary>
     private async Task<bool> CheckAppAsync(HttpContext ctx, RouteModel route, AppAccess access)

@@ -138,10 +138,11 @@ public static class CliEndpoints
             if (match.Binding is null)
                 return await DenyExchange(audit, match.DenialReason!, identity.IssuerUrl, identity);
             var sites = BindingRules.SitesFor(match.Binding, identity);
-            if (match.Binding.SitePrefix is not null && (sites.Count != 1 || !SiteScope.IsSiteName(sites[0])))
+            var isPullRequest = BindingRules.IsPullRequestBinding(match.Binding);
+            if (isPullRequest && match.Binding.SitePrefix is not null && (sites.Count != 1 || !SiteScope.IsSiteName(sites[0])))
                 return await DenyExchange(audit, "pull_request_site_invalid", identity.IssuerUrl, identity);
             var apps = BindingRules.AppsFor(match.Binding, identity);
-            if (match.Binding.AppPrefix is not null && (apps is not { Count: 1 } || !AppScope.IsAppName(apps[0])))
+            if (isPullRequest && match.Binding.AppPrefix is not null && (apps is not { Count: 1 } || !AppScope.IsAppName(apps[0])))
                 return await DenyExchange(audit, "pull_request_app_invalid", identity.IssuerUrl, identity);
 
             session = NewSession(now, options.WorkloadSessionLifetime) with

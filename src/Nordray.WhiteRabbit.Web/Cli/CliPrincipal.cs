@@ -23,9 +23,9 @@ public sealed record CliPrincipal(CliSession Session, User Owner, WorkloadBindin
 
     /// <summary>
     /// The Magic Containers apps the mc.* capabilities reach: every app (null) for a human and for a binding that names
-    /// no apps; else exactly the session's apps. A pull request binding without an app prefix reaches none.
+    /// no apps; else exactly the session's apps. A preview binding without an app prefix reaches none.
     /// </summary>
-    public AppScope? Apps => Binding is { } b && (BindingRules.IsPullRequestBinding(b) || NameList.Parse(b.Apps).Count > 0)
+    public AppScope? Apps => Binding is { } b && (BindingRules.IsPreviewBinding(b) || NameList.Parse(b.Apps).Count > 0)
         ? AppScope.Of(NameList.Parse(Session.Apps))
         : null;
 
