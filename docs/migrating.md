@@ -81,6 +81,9 @@ for site in $sites; do
 done
 ```
 
+GitHub and Forgejo both set `github.api_url` and `github.repository` and have this `/pulls/<N>` endpoint, so the job is the
+same on both. The job's token must be able to read pull requests (GitHub: `pull-requests: read`).
+
 Don't hide errors with `2>/dev/null`: a refused job then looks like a site that does not exist.
 
 Production is the same `sites deploy` with `--site example-site`.
@@ -107,14 +110,21 @@ rabbit admin bindings add --issuer codebahn --repository acme/example-app --ref 
 ```
 
 One workflow may serve both production (`push` of a tag) and previews (`pull_request`): the two bindings never match
-the same job. For each closed pull request, cleanup deletes the app's CDN pull zone **before** the app, because the pull zone can only be checked
-against its app while the app exists:
+the same job. Cleanup runs on `main` like the one for sites. It deletes the app's CDN pull zone **before** the app,
+because the pull zone can only be checked against its app while the app exists:
 
 ```sh
-APP_ID=$(rabbit -- api GET /mc/apps --output json | jq -r --arg n "example-app-pr-$PR_NUMBER" '.items[] | select(.name == $n) | .id')
-PULL_ZONE_ID=$(rabbit -- api GET "/mc/apps/$APP_ID" --output json | jq -r '.containerTemplates[0].endpoints[0].pullZoneId // empty')
-[ -z "$PULL_ZONE_ID" ] || rabbit -- api DELETE "/pullzone/$PULL_ZONE_ID" --output json
-rabbit -- api DELETE "/mc/apps/$APP_ID" --output json
+set -euo pipefail
+PREFIX=example-app-pr-
+apps=$(rabbit -- api GET /mc/apps --output json | jq -r --arg p "$PREFIX" '.items[] | select(.name | startswith($p)) | "\(.id) \(.name)"')
+while read -r id name; do
+  [ -n "$id" ] || continue
+  state=$(curl -fsS -H "Authorization: token $TOKEN" "$API_URL/repos/$REPO/pulls/${name#"$PREFIX"}" | jq -r .state)
+  [ "$state" = closed ] || continue
+  zone=$(rabbit -- api GET "/mc/apps/$id" --output json < /dev/null | jq -r '.containerTemplates[0].endpoints[0].pullZoneId // empty')
+  [ -z "$zone" ] || rabbit -- api DELETE "/pullzone/$zone" --output json < /dev/null
+  rabbit -- api DELETE "/mc/apps/$id" --output json < /dev/null
+done <<< "$apps"
 ```
 
 A preview app usually needs the same environment values as production (database credentials from CI secrets). They go
